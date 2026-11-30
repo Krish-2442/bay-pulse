@@ -1,0 +1,55 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    # Branch protection requires the check named "Verify BayPulse". Never rename this job;
+    # later steps (lint, typecheck, tests) are added to it instead of adding new required jobs.
+    ci:
+        name: Verify BayPulse
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v5
+
+            - name: Fail if environment files are tracked
+              run: |
+                  leaked="$(git ls-files | grep -E '(^|/)\.env(\.[^/]+)?$' | grep -vE '(^|/)\.env\.example$' || true)"
+
+                  if [ -n "$leaked" ]; then
+                      echo "::error::Environment files must never be committed:"
+                      echo "$leaked"
+                      exit 1
+                  fi
+
+                  echo "No environment files are tracked."
+
+            - name: Fail if .gitignore stops ignoring environment files
+              run: |
+                  # --no-index tests the patterns themselves, even for paths already in the index
+                  for path in .env .env.local .env.development .env.production .env.test; do
+                      if ! git check-ignore -q --no-index "$path"; then
+                          echo "::error::.gitignore no longer ignores $path"
+                          exit 1
+                      fi
+                  done
+
+                  if git check-ignore -q --no-index .env.example; then
+                      echo "::error::.env.example must stay committable"
+                      exit 1
+                  fi
+
+                  echo ".gitignore environment rules are intact."

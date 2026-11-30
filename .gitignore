@@ -1,0 +1,19 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Local Docker bind-mount data
+*-data/
+
+# Environment files: every .env file except the committed template
+.env
+.env.*
+!.env.example
