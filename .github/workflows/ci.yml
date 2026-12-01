@@ -63,6 +63,11 @@ jobs:
             - name: Install dependencies
               run: npm ci
 
+            # The generated client is gitignored; typecheck, tests and build all import it.
+            # No database is needed: prisma.config.ts tolerates a missing MIGRATE_DATABASE_URL.
+            - name: Generate Prisma client
+              run: npx prisma generate
+
             - name: Check formatting
               run: npm run format:check
 
@@ -72,6 +77,7 @@ jobs:
             - name: Typecheck
               run: npm run typecheck
 
+            # Database suites (npm run test:db) join this job once it gets a Postgres service.
             - name: Unit and HTTP tests
               run: npm test
 

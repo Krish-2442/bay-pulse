@@ -6,9 +6,11 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 FROM deps AS build
-COPY tsconfig.json tsconfig.build.json ./
+COPY tsconfig.json tsconfig.build.json prisma.config.ts ./
+COPY prisma ./prisma
 COPY src ./src
-RUN npm run build
+# The generated client is TypeScript under src/generated, so it must exist before tsc runs.
+RUN npx prisma generate && npm run build
 
 FROM node:24-alpine AS prod-deps
 WORKDIR /app

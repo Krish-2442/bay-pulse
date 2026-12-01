@@ -34,8 +34,8 @@ const envShape = z.object({
     APP_ORIGIN: z.url(),
     CORS_ORIGINS: z.string().transform(parseOrigins).pipe(z.array(z.url()).min(1)),
 
+    // Least-privilege app role only; the owner (migration) credentials stay with the Prisma CLI.
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-    MIGRATE_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
 
     JWT_ACCESS_SECRET: z.string().min(32),

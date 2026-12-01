@@ -4,4 +4,7 @@
 !package-lock.json
 !tsconfig.json
 !tsconfig.build.json
+!prisma.config.ts
+!prisma
 !src
+src/generated

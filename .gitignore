@@ -6,6 +6,9 @@ coverage/
 .vite/
 *.tsbuildinfo
 
+# Generated Prisma client (prisma generate)
+src/generated/
+
 # Logs and OS files
 *.log
 .DS_Store
