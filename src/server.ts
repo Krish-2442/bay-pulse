@@ -1,0 +1,75 @@
+// Must stay the first import so BigInt serialization exists before any other module runs.
+import './shared/bigint-json.js';
+
+import { createServer, type Server } from 'node:http';
+
+import { createApp } from './app.js';
+import { env } from './config/env.js';
+import { pgPool, pingDatabase } from './infra/db/pg-pool.js';
+import { closeRedis, pingRedis, redis } from './infra/redis/redis-client.js';
+import { createLogger } from './shared/logger.js';
+
+const DRAIN_TIMEOUT_MS = 25_000;
+const FORCED_EXIT_MS = 30_000;
+
+const logger = createLogger('api');
+let draining = false;
+
+pgPool.on('error', (error) => logger.warn({ err: error }, 'Idle PostgreSQL client error'));
+redis.on('error', (error) => logger.warn({ err: error }, 'Redis connection error'));
+redis.on('ready', () => logger.info('Redis connection ready'));
+
+const app = createApp({
+    logger,
+    readiness: {
+        isDraining: () => draining,
+        checks: { postgres: pingDatabase, redis: pingRedis },
+    },
+});
+
+const server = createServer(app);
+
+const closeServer = (httpServer: Server, timeoutMs: number): Promise<void> =>
+    new Promise((resolve) => {
+        const forceClose = setTimeout(() => httpServer.closeAllConnections(), timeoutMs);
+
+        httpServer.close(() => {
+            clearTimeout(forceClose);
+            resolve();
+        });
+    });
+
+const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
+    if (draining) {
+        return;
+    }
+
+    draining = true;
+    logger.info({ signal }, 'Shutdown started: readiness failing, draining in-flight requests');
+
+    // Last resort if a dependency hangs on close; unref so the timer never holds the process open.
+    const forcedExit = setTimeout(() => {
+        logger.fatal('Shutdown exceeded 30 s, forcing exit');
+        process.exit(1);
+    }, FORCED_EXIT_MS);
+    forcedExit.unref();
+
+    await closeServer(server, DRAIN_TIMEOUT_MS);
+    await Promise.allSettled([pgPool.end(), closeRedis()]);
+
+    logger.info('Shutdown complete');
+    process.exit(0);
+};
+
+server.on('error', (error) => {
+    logger.fatal({ err: error }, 'HTTP server failed');
+    process.exit(1);
+});
+
+server.listen(env.PORT, () => {
+    logger.info({ port: env.PORT, nodeEnv: env.NODE_ENV }, 'API listening');
+});
+
+// npm and tsx relay Ctrl+C, so a second signal can arrive mid-drain; the draining guard ignores it.
+process.on('SIGTERM', (signal) => void shutdown(signal));
+process.on('SIGINT', (signal) => void shutdown(signal));

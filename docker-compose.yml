@@ -1,0 +1,113 @@
+name: baypulse
+
+# Containers reach each other by service name; .env keeps localhost for processes run on the host.
+x-container-endpoints: &container-endpoints
+    DATABASE_URL: postgresql://baypulse_app:baypulse_app_local@postgres:5432/baypulse
+    MIGRATE_DATABASE_URL: postgresql://baypulse_owner:baypulse_owner_local@postgres:5432/baypulse
+    REDIS_URL: redis://redis:6379
+    AWS_ENDPOINT_URL: http://floci:4566
+    SMTP_HOST: mailpit
+    SMTP_PORT: '1025'
+
+x-app-dependencies: &app-dependencies
+    postgres:
+        condition: service_healthy
+    redis:
+        condition: service_healthy
+
+services:
+    postgres:
+        image: postgres:17-alpine
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres_local
+            POSTGRES_DB: postgres
+        ports:
+            - '127.0.0.1:5432:5432'
+        volumes:
+            - postgres-data:/var/lib/postgresql/data
+            - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+        healthcheck:
+            # TCP check: during first-boot init the server listens on the Unix socket only.
+            test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d postgres']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+        restart: unless-stopped
+
+    redis:
+        image: redis:7-alpine
+        command:
+            - redis-server
+            - --appendonly
+            - 'yes'
+            - --maxmemory
+            - 128mb
+            - --maxmemory-policy
+            - noeviction
+        ports:
+            - '127.0.0.1:6379:6379'
+        volumes:
+            - redis-data:/data
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+        restart: unless-stopped
+
+    mailpit:
+        image: axllent/mailpit:latest
+        ports:
+            - '127.0.0.1:8025:8025'
+            - '127.0.0.1:1025:1025'
+        restart: unless-stopped
+
+    floci:
+        image: floci/floci:latest
+        ports:
+            - '127.0.0.1:4566:4566'
+        restart: unless-stopped
+
+    dozzle:
+        image: amir20/dozzle:latest
+        ports:
+            - '127.0.0.1:8080:8080'
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+        healthcheck:
+            test: ['CMD', '/dozzle', 'healthcheck']
+            interval: 10s
+            timeout: 3s
+            retries: 5
+        restart: unless-stopped
+
+    api:
+        profiles: ['app']
+        build:
+            context: .
+            target: api
+        image: baypulse-api:local
+        init: true
+        env_file: .env
+        environment: *container-endpoints
+        ports:
+            - '127.0.0.1:4000:4000'
+        depends_on: *app-dependencies
+        stop_grace_period: 35s
+
+    worker:
+        profiles: ['app']
+        build:
+            context: .
+            target: worker
+        image: baypulse-worker:local
+        init: true
+        env_file: .env
+        environment: *container-endpoints
+        depends_on: *app-dependencies
+        stop_grace_period: 35s
+
+volumes:
+    postgres-data:
+    redis-data:

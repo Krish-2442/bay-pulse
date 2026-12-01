@@ -53,3 +53,69 @@ jobs:
                   fi
 
                   echo ".gitignore environment rules are intact."
+
+            - name: Set up Node.js 24
+              uses: actions/setup-node@v5
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Check formatting
+              run: npm run format:check
+
+            - name: Lint
+              run: npm run lint
+
+            - name: Typecheck
+              run: npm run typecheck
+
+            - name: Unit and HTTP tests
+              run: npm test
+
+            - name: Build
+              run: npm run build
+
+            - name: Boot check (/health, /ready, graceful SIGTERM)
+              run: |
+                  # The committed template must boot the compiled server on its own.
+                  set -a
+                  . ./.env.example
+                  set +a
+
+                  node dist/server.js > server.log 2>&1 &
+                  server_pid=$!
+
+                  for attempt in $(seq 1 20); do
+                      if curl -fsS http://127.0.0.1:4000/health; then
+                          break
+                      fi
+
+                      if [ "$attempt" -eq 20 ]; then
+                          echo "::error::/health never returned 200"
+                          cat server.log
+                          exit 1
+                      fi
+
+                      sleep 0.5
+                  done
+
+                  # No Postgres or Redis on this runner, so readiness must report 503.
+                  ready_status="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4000/ready)"
+                  if [ "$ready_status" != "503" ]; then
+                      echo "::error::/ready returned $ready_status without dependencies, expected 503"
+                      cat server.log
+                      exit 1
+                  fi
+
+                  kill -TERM "$server_pid"
+                  if ! wait "$server_pid"; then
+                      echo "::error::server did not exit cleanly on SIGTERM"
+                      cat server.log
+                      exit 1
+                  fi
+
+                  echo
+                  echo "Boot check passed: /health 200, /ready 503, clean SIGTERM exit."

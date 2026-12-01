@@ -35,14 +35,15 @@
 ## 3. Directory Tree
 ```text
 .github/workflows/ ci.yml · cd.yml
-docker-compose.yml · Dockerfile (targets api|worker) · .dockerignore · Caddyfile
+docker-compose.yml (infra default; api + worker under profile `app`) · docker/postgres/init.sql (roles + databases) · Dockerfile (targets api|worker) · .dockerignore · Caddyfile
+package.json · tsconfig.json (typecheck) · tsconfig.build.json (src → dist) · eslint.config.mjs · .prettierrc · vitest.config.ts
 prisma.config.ts · prisma/schema.prisma · prisma/migrations/** (raw-SQL objects)
 prisma/seed.ts (Bhiwandi DC-1 reference data + 30-day history)
 src/server.ts (HTTP, SSE drain, SIGTERM/SIGINT) · worker.ts · app.ts (middleware order)
 src/config/env.ts (Zod env, fail fast)
-src/shared/ app-error.ts · pg-errors.ts · bigint-json.ts · money.ts · facility-time.ts · ids.ts (UUIDv7)
-src/http/ request-id.ts · error-handler.ts · validate.ts · openapi-registry.ts · openapi/*.openapi.ts
-src/infra/db/ prisma-client.ts · tx.ts (withTx, lock helpers, 40P01/40001 retry)
+src/shared/ app-error.ts · pg-errors.ts · bigint-json.ts · money.ts · facility-time.ts · ids.ts (UUIDv7) · logger.ts · timeout.ts
+src/http/ request-id.ts · request-logger.ts (pino-http) · health.ts (/health, /ready) · error-handler.ts · validate.ts · openapi-registry.ts · openapi/*.openapi.ts
+src/infra/db/ pg-pool.ts (shared `pg` Pool, `pingDatabase`) · prisma-client.ts · tx.ts (withTx, lock helpers, 40P01/40001 retry)
 src/infra/redis/ redis-client.ts · sliding-window-limiter.ts · rate-limit.middleware.ts · idempotency.middleware.ts · pubsub.ts
 src/infra/queue/ queues.ts · job-ids.ts · bull-board.ts · dead-letter.ts
 src/infra/payment/ payment-adapter.ts · razorpay-adapter.ts · webhook-simulator.ts
@@ -179,7 +180,7 @@ Every table: `id uuid` PK (UUIDv7, `newId()` in app code or Prisma `@default(uui
 | `PUT, DELETE /webhook-endpoint` | OA | org, `requireFeature('outboundWebhooks')` (402 `PRO_PLAN_REQUIRED`) | PUT validates the URL (SSRF guard) and returns a new secret once |
 | `POST /stream/ticket` | any authed | org | `{ channel: 'yard' or 'availability' or 'org', facilityId? }` → `{ ticket, expiresIn: 30 }` after tenant check |
 | `GET /stream/facilities/:fid` · `/stream/availability/:fid` · `/stream/org` (`?ticket=`) | ticket holder | `GETDEL`, channel must match route | `text/event-stream`, `: keep-alive` every 25 s, `retry: 3000` on drain |
-- **Error codes:** 400 `VALIDATION_FAILED` · 401 `UNAUTHENTICATED`, `REFRESH_TOKEN_REUSED` · 402 `PRO_PLAN_REQUIRED`, `PLAN_LIMIT_REACHED` · 403 `FORBIDDEN`, `ORG_SUSPENDED` · 404 `NOT_FOUND` · 409 `SLOT_UNAVAILABLE`, `DOOR_OCCUPIED`, `INVALID_STATE`, `GRACE_PERIOD_ENDED`, `DAILY_CAP_REACHED`, `REQUEST_IN_PROGRESS`, `NOTHING_DUE`, `BALANCE_CHANGED` · 422 `IDEMPOTENCY_KEY_REUSED`, `OUTSIDE_BOOKING_HORIZON`, `OUTSIDE_OPERATING_HOURS`, `BOOKING_NOTICE_TOO_SHORT`, `INSIDE_LATE_CANCEL_WINDOW` · 429 `RATE_LIMITED` · 500 `LEDGER_IMBALANCE`, `INTERNAL` · 503 `DEPENDENCY_UNAVAILABLE`.
+- **Error codes:** 400 `VALIDATION_FAILED` · 401 `UNAUTHENTICATED`, `REFRESH_TOKEN_REUSED` · 402 `PRO_PLAN_REQUIRED`, `PLAN_LIMIT_REACHED` · 403 `FORBIDDEN`, `ORG_SUSPENDED` · 404 `NOT_FOUND` · 409 `SLOT_UNAVAILABLE`, `DOOR_OCCUPIED`, `INVALID_STATE`, `GRACE_PERIOD_ENDED`, `DAILY_CAP_REACHED`, `REQUEST_IN_PROGRESS`, `NOTHING_DUE`, `BALANCE_CHANGED` · 413 `PAYLOAD_TOO_LARGE` · 422 `IDEMPOTENCY_KEY_REUSED`, `OUTSIDE_BOOKING_HORIZON`, `OUTSIDE_OPERATING_HOURS`, `BOOKING_NOTICE_TOO_SHORT`, `INSIDE_LATE_CANCEL_WINDOW` · 429 `RATE_LIMITED` · 500 `LEDGER_IMBALANCE`, `IMMUTABLE_RECORD`, `INTERNAL` · 503 `DEPENDENCY_UNAVAILABLE`.
 
 ## 9. Security & Lifecycle Locks
 - **SSE auth (no JWT in URLs):** `POST /stream/ticket` (Bearer) stores a 256-bit opaque `sse_ticket:{ticketId}` for 30 s; the stream route consumes it with `GETDEL`, so it is single-use. `useEventStream.ts` reconnects by fetching a fresh ticket, reloading the REST snapshot, then applying events.
@@ -226,7 +227,7 @@ Every table: `id uuid` PK (UUIDv7, `newId()` in app code or Prisma `@default(uui
 | mailpit | `axllent/mailpit` | 8025 UI / 1025 SMTP | email capture |
 | floci | `floci/floci:latest` | 4566 | local S3 (`AWS_ENDPOINT_URL=http://localhost:4566`); CI uses the same image |
 | dozzle | `amir20/dozzle:latest` | 8080 | live container logs and memory |
-| api · worker | `Dockerfile` targets (`node:24-alpine`, non-root, multi-stage) | 4000 · none | `/health` + `/ready` healthchecks; Bull Board at `:4000/admin/queues`; Vite dev on 5173 proxies `/api` |
+| api · worker (profile `app`, `init: true`, hosts overridden to service names) | `Dockerfile` targets (`node:24-alpine`, non-root, multi-stage) | 4000 · none | `/health` + `/ready` healthchecks; Bull Board at `:4000/admin/queues`; Vite dev on 5173 proxies `/api` |
 
 | Production concern | Locked choice |
 |---|---|
