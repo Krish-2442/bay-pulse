@@ -1,0 +1,323 @@
+generator client {
+    provider               = "prisma-client"
+    output                 = "../src/generated/prisma"
+    runtime                = "nodejs"
+    moduleFormat           = "esm"
+    generatedFileExtension = "ts"
+    importFileExtension    = "js"
+    previewFeatures        = ["partialIndexes"]
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+// CHECK and EXCLUDE constraints, triggers and grants live in prisma/migrations (raw SQL).
+// Timestamps use the database clock: Prisma 7 fills @default(now()) from the application clock,
+// and the differ reads a DEFAULT now() column back as @default(now()), so dbgenerated("now()")
+// drifts. transaction_timestamp() is the same function as now() under its SQL-standard name.
+// Partial-index predicates are written in PostgreSQL's normalized form so diffs stay empty.
+
+enum OrgType {
+    OPERATOR
+    CARRIER
+
+    @@map("org_type")
+}
+
+enum OrgStatus {
+    ACTIVE
+    SUSPENDED
+
+    @@map("org_status")
+}
+
+enum UserRole {
+    OPERATOR_ADMIN
+    GATE_CLERK
+    CARRIER_DISPATCHER
+    PLATFORM_ADMIN
+
+    @@map("user_role")
+}
+
+enum OAuthProvider {
+    GOOGLE
+    GITHUB
+
+    @@map("oauth_provider")
+}
+
+enum PlanCode {
+    PRO
+
+    @@map("plan_code")
+}
+
+enum DoorType {
+    DRY
+    REEFER
+
+    @@map("door_type")
+}
+
+enum AppointmentStatus {
+    CONFIRMED
+    CHECKED_IN
+    AT_DOOR
+    COMPLETED
+    CANCELLED
+    NO_SHOW
+
+    @@map("appointment_status")
+}
+
+enum AppointmentEventType {
+    CONFIRMED
+    CHECKED_IN
+    AT_DOOR
+    COMPLETED
+    CANCELLED
+    NO_SHOW
+    RESCHEDULED
+    DOOR_CHANGED
+    PALLETS_UPDATED
+    PAYMENT_CAPTURED
+    FEE_WAIVED
+
+    @@map("appointment_event_type")
+}
+
+enum LedgerAccount {
+    CARRIER_RECEIVABLE
+    LUMPER_REVENUE
+    DETENTION_EXPENSE
+    NO_SHOW_REVENUE
+    LATE_CANCEL_REVENUE
+    GATEWAY_CLEARING
+
+    @@map("ledger_account")
+}
+
+enum EntryDirection {
+    DEBIT
+    CREDIT
+
+    @@map("entry_direction")
+}
+
+enum PaymentStatus {
+    CREATED
+    CAPTURED
+    EXPIRED
+
+    @@map("payment_status")
+}
+
+enum PaymentMethod {
+    UPI
+    CARD
+    OTHER
+
+    @@map("payment_method")
+}
+
+model Organization {
+    id               String    @id @default(uuid(7)) @db.Uuid
+    type             OrgType
+    name             String    @db.VarChar(120)
+    status           OrgStatus @default(ACTIVE)
+    webhookUrl       String?   @map("webhook_url")
+    webhookSecretEnc String?   @map("webhook_secret_enc")
+    createdAt        DateTime  @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+    users               User[]
+    subscriptions       Subscription[]
+    facilities          Facility[]
+    carrierAppointments Appointment[]
+
+    @@map("organizations")
+}
+
+model User {
+    id              String    @id @default(uuid(7)) @db.Uuid
+    organizationId  String?   @map("organization_id") @db.Uuid
+    email           String    @unique @db.VarChar(254)
+    passwordHash    String?   @map("password_hash")
+    displayName     String    @map("display_name") @db.VarChar(80)
+    role            UserRole?
+    emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+    createdAt       DateTime  @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+    organization      Organization?      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+    oauthAccounts     OAuthAccount[]
+    refreshTokens     RefreshToken[]
+    appointmentEvents AppointmentEvent[]
+
+    @@index([organizationId])
+    @@map("users")
+}
+
+model OAuthAccount {
+    id             String        @id @default(uuid(7)) @db.Uuid
+    userId         String        @map("user_id") @db.Uuid
+    provider       OAuthProvider
+    providerUserId String        @map("provider_user_id") @db.VarChar(64)
+    createdAt      DateTime      @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([provider, providerUserId])
+    @@unique([userId, provider])
+    @@map("oauth_accounts")
+}
+
+model RefreshToken {
+    id           String    @id @default(uuid(7)) @db.Uuid
+    userId       String    @map("user_id") @db.Uuid
+    familyId     String    @map("family_id") @db.Uuid
+    tokenHash    String    @unique @map("token_hash") @db.Char(64)
+    expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+    revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+    replacedById String?   @unique @map("replaced_by_id") @db.Uuid
+    createdAt    DateTime  @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+    user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+    // NO ACTION checks at statement end, so a user's cascade delete can remove a whole rotation chain.
+    replacedBy RefreshToken? @relation("TokenRotation", fields: [replacedById], references: [id], onDelete: NoAction)
+    replaces   RefreshToken? @relation("TokenRotation")
+
+    @@index([familyId])
+    @@index([userId])
+    @@map("refresh_tokens")
+}
+
+model Subscription {
+    id             String    @id @default(uuid(7)) @db.Uuid
+    organizationId String    @map("organization_id") @db.Uuid
+    plan           PlanCode
+    periodStart    DateTime? @map("period_start") @db.Timestamptz(3)
+    periodEnd      DateTime? @map("period_end") @db.Timestamptz(3)
+
+    organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+    payment      Payment?
+
+    @@index([organizationId, periodEnd])
+    @@map("subscriptions")
+}
+
+model Facility {
+    id                      String   @id @default(uuid(7)) @db.Uuid
+    organizationId          String   @map("organization_id") @db.Uuid
+    name                    String   @db.VarChar(120)
+    timezone                String   @db.VarChar(64)
+    bookingCode             String   @unique @map("booking_code") @db.Char(9)
+    opensAt                 DateTime @map("opens_at") @db.Time(0)
+    closesAt                DateTime @map("closes_at") @db.Time(0)
+    slotMinutes             Int      @map("slot_minutes") @db.SmallInt
+    maxSlotsPerBooking      Int      @map("max_slots_per_booking") @db.SmallInt
+    graceMinutes            Int      @map("grace_minutes") @db.SmallInt
+    freeMinutes             Int      @map("free_minutes") @db.SmallInt
+    lateCancelWindowMinutes Int      @map("late_cancel_window_minutes") @db.SmallInt
+    maxDailyAppointments    Int      @map("max_daily_appointments") @db.SmallInt
+    detentionBlockPaise     Int      @map("detention_block_paise")
+    lumperPalletPaise       Int      @map("lumper_pallet_paise")
+    noShowFeePaise          Int      @map("no_show_fee_paise")
+    lateCancelFeePaise      Int      @map("late_cancel_fee_paise")
+    createdAt               DateTime @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+    organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+    dockDoors    DockDoor[]
+
+    @@index([organizationId, createdAt])
+    @@map("facilities")
+}
+
+model DockDoor {
+    id         String   @id @default(uuid(7)) @db.Uuid
+    facilityId String   @map("facility_id") @db.Uuid
+    code       String   @db.VarChar(10)
+    doorType   DoorType @map("door_type")
+    isActive   Boolean  @default(true) @map("is_active")
+
+    facility     Facility      @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+    appointments Appointment[]
+
+    @@unique([facilityId, code])
+    @@map("dock_doors")
+}
+
+model Appointment {
+    id            String            @id @default(uuid(7)) @db.Uuid
+    dockDoorId    String            @map("dock_door_id") @db.Uuid
+    carrierOrgId  String            @map("carrier_org_id") @db.Uuid
+    startsAt      DateTime          @map("starts_at") @db.Timestamptz(3)
+    endsAt        DateTime          @map("ends_at") @db.Timestamptz(3)
+    palletCount   Int               @map("pallet_count") @db.SmallInt
+    loadReference String            @map("load_reference") @db.VarChar(40)
+    status        AppointmentStatus @default(CONFIRMED)
+    isWalkIn      Boolean           @default(false) @map("is_walk_in")
+
+    dockDoor   DockDoor           @relation(fields: [dockDoorId], references: [id], onDelete: Restrict)
+    carrierOrg Organization       @relation(fields: [carrierOrgId], references: [id], onDelete: Restrict)
+    events     AppointmentEvent[]
+    payments   Payment[]
+
+    @@unique([dockDoorId], map: "one_truck_at_each_door", where: raw("(status = 'AT_DOOR'::appointment_status)"))
+    @@index([dockDoorId, startsAt])
+    @@index([carrierOrgId, status, startsAt])
+    @@index([startsAt], map: "appointments_confirmed_starts_at_idx", where: raw("(status = 'CONFIRMED'::appointment_status)"))
+    @@map("appointments")
+}
+
+model AppointmentEvent {
+    id            String               @id @default(uuid(7)) @db.Uuid
+    appointmentId String               @map("appointment_id") @db.Uuid
+    eventType     AppointmentEventType @map("event_type")
+    actorUserId   String?              @map("actor_user_id") @db.Uuid
+    paymentId     String?              @unique @map("payment_id") @db.Uuid
+    occurredAt    DateTime             @default(dbgenerated("transaction_timestamp()")) @map("occurred_at") @db.Timestamptz(3)
+    details       Json?
+
+    appointment   Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+    actor         User?         @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+    payment       Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+    ledgerEntries LedgerEntry[]
+
+    @@unique([appointmentId, eventType], map: "appointment_events_lifecycle_once", where: raw("(event_type = ANY (ARRAY['CONFIRMED'::appointment_event_type, 'CHECKED_IN'::appointment_event_type, 'AT_DOOR'::appointment_event_type, 'COMPLETED'::appointment_event_type, 'CANCELLED'::appointment_event_type, 'NO_SHOW'::appointment_event_type, 'FEE_WAIVED'::appointment_event_type]))"))
+    @@index([appointmentId, occurredAt])
+    @@map("appointment_events")
+}
+
+model LedgerEntry {
+    id          String         @id @default(uuid(7)) @db.Uuid
+    eventId     String         @map("event_id") @db.Uuid
+    account     LedgerAccount
+    direction   EntryDirection
+    amountPaise Int            @map("amount_paise")
+
+    event AppointmentEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+    @@index([eventId])
+    @@map("ledger_entries")
+}
+
+model Payment {
+    id               String         @id @default(uuid(7)) @db.Uuid
+    appointmentId    String?        @map("appointment_id") @db.Uuid
+    subscriptionId   String?        @unique @map("subscription_id") @db.Uuid
+    amountPaise      Int            @map("amount_paise")
+    status           PaymentStatus  @default(CREATED)
+    method           PaymentMethod?
+    gatewayOrderId   String         @unique @map("gateway_order_id") @db.VarChar(40)
+    gatewayPaymentId String?        @unique @map("gateway_payment_id") @db.VarChar(40)
+    capturedAt       DateTime?      @map("captured_at") @db.Timestamptz(3)
+    createdAt        DateTime       @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+    appointment   Appointment?      @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+    subscription  Subscription?     @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+    capturedEvent AppointmentEvent?
+
+    @@index([appointmentId])
+    @@map("payments")
+}

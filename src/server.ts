@@ -6,6 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { pgPool, pingDatabase } from './infra/db/pg-pool.js';
+import { closeDatabase } from './infra/db/prisma-client.js';
 import { closeRedis, pingRedis, redis } from './infra/redis/redis-client.js';
 import { createLogger } from './shared/logger.js';
 
@@ -55,7 +56,7 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     forcedExit.unref();
 
     await closeServer(server, DRAIN_TIMEOUT_MS);
-    await Promise.allSettled([pgPool.end(), closeRedis()]);
+    await Promise.allSettled([closeDatabase(), closeRedis()]);
 
     logger.info('Shutdown complete');
     process.exit(0);

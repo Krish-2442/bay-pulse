@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
 import { AppError, type ErrorCode } from '../shared/app-error.js';
+import { mapDatabaseError } from '../shared/pg-errors.js';
 
 interface BodyParserError extends Error {
     status: number;
@@ -42,6 +43,19 @@ export const errorHandler = (
 
     if (error instanceof AppError) {
         sendError(res, error.statusCode, error.code, error.message, error.details);
+        return;
+    }
+
+    const databaseError = mapDatabaseError(error);
+
+    if (databaseError) {
+        // A ledger imbalance, audit mutation or database outage is logged with its original stack.
+        if (databaseError.statusCode >= 500) {
+            res.err = error instanceof Error ? error : new Error(String(error));
+        }
+
+        const { statusCode, code, message, details } = databaseError;
+        sendError(res, statusCode, code, message, details);
         return;
     }
 

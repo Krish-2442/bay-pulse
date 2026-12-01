@@ -3,7 +3,6 @@ name: baypulse
 # Containers reach each other by service name; .env keeps localhost for processes run on the host.
 x-container-endpoints: &container-endpoints
     DATABASE_URL: postgresql://baypulse_app:baypulse_app_local@postgres:5432/baypulse
-    MIGRATE_DATABASE_URL: postgresql://baypulse_owner:baypulse_owner_local@postgres:5432/baypulse
     REDIS_URL: redis://redis:6379
     AWS_ENDPOINT_URL: http://floci:4566
     SMTP_HOST: mailpit

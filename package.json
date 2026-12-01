@@ -2,9 +2,6 @@
   "name": "bay-pulse",
   "version": "1.0.0",
   "description": "Dock appointment scheduling, live yard operations and carrier billing for warehouses",
-  "directories": {
-    "doc": "docs"
-  },
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/server.ts",
     "dev:worker": "tsx watch --clear-screen=false src/worker.ts",
@@ -13,9 +10,12 @@
     "start:worker": "node dist/worker.js",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "format": "prettier --write src tests eslint.config.mjs vitest.config.ts",
-    "format:check": "prettier --check src tests eslint.config.mjs vitest.config.ts",
-    "test": "vitest run"
+    "format": "prettier --write src tests eslint.config.mjs vitest.config.ts prisma.config.ts",
+    "format:check": "prettier --check src tests eslint.config.mjs vitest.config.ts prisma.config.ts",
+    "db:generate": "prisma generate",
+    "db:drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
+    "test": "vitest run --project unit",
+    "test:db": "vitest run --project db"
   },
   "repository": {
     "type": "git",
@@ -34,6 +34,8 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -58,6 +60,7 @@
     "eslint-config-prettier": "^10.1.9",
     "pino-pretty": "^13.2.0",
     "prettier": "^3.10.1",
+    "prisma": "7.10.1",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
