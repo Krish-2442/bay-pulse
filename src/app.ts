@@ -1,0 +1,39 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import type { Logger } from 'pino';
+
+import { env } from './config/env.js';
+import { errorHandler, notFound } from './http/error-handler.js';
+import { createHealthRouter, type ReadinessProbe } from './http/health.js';
+import { requestId } from './http/request-id.js';
+import { createRequestLogger } from './http/request-logger.js';
+
+export interface AppDependencies {
+    logger: Logger;
+    readiness: ReadinessProbe;
+}
+
+export const createApp = ({ logger, readiness }: AppDependencies): Express => {
+    const app = express();
+
+    // Exactly one reverse proxy (Caddy or the cluster gateway) sits in front of the API.
+    app.set('trust proxy', 1);
+
+    app.use(requestId);
+    app.use(createRequestLogger(logger));
+    app.use(helmet());
+    app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+
+    // The payment webhook route mounts express.raw() above this line so HMAC sees the exact bytes.
+    app.use(express.json({ limit: '100kb' }));
+    app.use(cookieParser());
+
+    app.use(createHealthRouter(readiness));
+
+    app.use(notFound);
+    app.use(errorHandler);
+
+    return app;
+};

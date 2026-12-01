@@ -1,0 +1,90 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+dotenv.config({ quiet: true });
+
+const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+
+const GUARDED_SECRETS = [
+    'JWT_ACCESS_SECRET',
+    'WEBHOOK_SECRET_ENC_KEY',
+    'GOOGLE_CLIENT_ID',
+    'GOOGLE_CLIENT_SECRET',
+    'GITHUB_CLIENT_ID',
+    'GITHUB_CLIENT_SECRET',
+    'RAZORPAY_KEY_ID',
+    'RAZORPAY_KEY_SECRET',
+    'RAZORPAY_WEBHOOK_SECRET',
+] as const;
+
+// Matches the placeholders shipped in .env.example so production can never boot with them.
+const TEMPLATE_VALUE = /replace|^local-|^0+$/i;
+
+const emptyToUndefined = (value: unknown): unknown => (value === '' ? undefined : value);
+
+const parseOrigins = (value: string): string[] => {
+    const origins = value.split(',').map((origin) => origin.trim());
+    return origins.filter((origin) => origin.length > 0);
+};
+
+const envShape = z.object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
+    LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+    APP_ORIGIN: z.url(),
+    CORS_ORIGINS: z.string().transform(parseOrigins).pipe(z.array(z.url()).min(1)),
+
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    MIGRATE_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+
+    JWT_ACCESS_SECRET: z.string().min(32),
+    WEBHOOK_SECRET_ENC_KEY: z.string().regex(/^[0-9a-f]{64}$/i, 'must be 64 hex characters'),
+
+    GOOGLE_CLIENT_ID: z.string().min(1),
+    GOOGLE_CLIENT_SECRET: z.string().min(1),
+    GITHUB_CLIENT_ID: z.string().min(1),
+    GITHUB_CLIENT_SECRET: z.string().min(1),
+
+    RAZORPAY_KEY_ID: z.string().startsWith('rzp_'),
+    RAZORPAY_KEY_SECRET: z.string().min(1),
+    RAZORPAY_WEBHOOK_SECRET: z.string().min(16),
+
+    AWS_REGION: z.string().min(1),
+    AWS_ENDPOINT_URL: z.preprocess(emptyToUndefined, z.url().optional()),
+    AWS_ACCESS_KEY_ID: z.string().min(1),
+    AWS_SECRET_ACCESS_KEY: z.string().min(1),
+    S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
+
+    SMTP_HOST: z.string().min(1),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
+    SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
+    MAIL_FROM: z.string().min(3),
+});
+
+const envSchema = envShape.superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') {
+        return;
+    }
+
+    for (const key of GUARDED_SECRETS) {
+        if (TEMPLATE_VALUE.test(env[key])) {
+            ctx.addIssue({ code: 'custom', path: [key], message: 'template value in production' });
+        }
+    }
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export const loadEnv = (source: NodeJS.ProcessEnv): Env => {
+    const result = envSchema.safeParse(source);
+
+    if (!result.success) {
+        throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
+    }
+
+    return result.data;
+};
+
+export const env = loadEnv(process.env);
