@@ -7,6 +7,7 @@ import type { Logger } from 'pino';
 import { env } from './config/env.js';
 import { errorHandler, notFound } from './http/error-handler.js';
 import { createHealthRouter, type ReadinessProbe } from './http/health.js';
+import { createApiDocsRouter } from './http/openapi-document.js';
 import { requestId } from './http/request-id.js';
 import { createRequestLogger } from './http/request-logger.js';
 
@@ -31,6 +32,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use(cookieParser());
 
     app.use(createHealthRouter(readiness));
+    app.use(createApiDocsRouter());
 
     app.use(notFound);
     app.use(errorHandler);
