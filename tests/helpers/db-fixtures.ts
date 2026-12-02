@@ -5,6 +5,7 @@ import pg from 'pg';
 import type { Prisma } from '../../src/generated/prisma/client.js';
 import type { AppointmentStatus } from '../../src/generated/prisma/enums.js';
 import { prisma } from '../../src/infra/db/prisma-client.js';
+import type { Tx } from '../../src/infra/db/tx.js';
 import { newId } from '../../src/shared/ids.js';
 
 const migrateUrl = process.env.MIGRATE_DATABASE_URL;
@@ -105,10 +106,10 @@ export const createYard = async (): Promise<Yard> => {
     };
 };
 
-export const bookAppointment = (yard: Yard, booking: BookingInput) => {
+export const bookAppointment = (yard: Yard, booking: BookingInput, client: Tx = prisma) => {
     const { dockDoorId, startsAt, minutes = 30, status = 'CONFIRMED', palletCount = 12 } = booking;
 
-    return prisma.appointment.create({
+    return client.appointment.create({
         data: {
             dockDoorId,
             carrierOrgId: yard.carrierId,
