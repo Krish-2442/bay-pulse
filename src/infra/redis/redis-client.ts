@@ -3,8 +3,10 @@ import { Redis } from 'ioredis';
 import { env } from '../../config/env.js';
 import { withTimeout } from '../../shared/timeout.js';
 
-// Commands reject immediately while Redis is down instead of queueing until requests hang.
+// lazyConnect: importing this module never opens a socket (unit tests, scripts); the process entry
+// point calls connect(). Commands reject immediately while Redis is down instead of queueing.
 export const redis = new Redis(env.REDIS_URL, {
+    lazyConnect: true,
     enableOfflineQueue: false,
     commandTimeout: 1_000,
     maxRetriesPerRequest: 1,
