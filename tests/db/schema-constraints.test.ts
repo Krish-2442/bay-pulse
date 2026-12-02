@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Prisma } from '../../src/generated/prisma/client.js';
 import type { AppointmentEventType } from '../../src/generated/prisma/enums.js';
 import { prisma } from '../../src/infra/db/prisma-client.js';
+import { withTx } from '../../src/infra/db/tx.js';
 import { newId } from '../../src/shared/ids.js';
 import { mapDatabaseError, readDatabaseError, SqlState } from '../../src/shared/pg-errors.js';
 import {
@@ -73,8 +74,10 @@ describe('appointments_no_overlap_per_door', () => {
         const [, door] = yard.doorIds;
         const startsAt = plusMinutes(SLOT, 2 * DAY);
 
+        // Two conflicting inserts on a gist exclusion constraint can wait on each other (40P01),
+        // so each attempt runs inside withTx and retries exactly like the real booking path.
         const attempts = Array.from({ length: 10 }, () =>
-            bookAppointment(yard, { dockDoorId: door, startsAt }),
+            withTx((tx) => bookAppointment(yard, { dockDoorId: door, startsAt }, tx)),
         );
         const losers = (await Promise.allSettled(attempts)).filter(isRejected);
         const codes = losers.map((result) => mapDatabaseError(result.reason)?.code);
