@@ -1,6 +1,6 @@
 import { createHash, randomInt } from 'node:crypto';
 
-import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
+import { exportJWK, generateKeyPair, SignJWT, type GenerateKeyPairResult, type JWK } from 'jose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -74,7 +74,7 @@ let googleIdentity: GoogleIdentity = { sub: '', email: '', emailVerified: true, 
 let githubIdentity: GitHubIdentity = { id: 0, login: '', emails: [] };
 const tokenRequests: URLSearchParams[] = [];
 
-let signingKey: CryptoKey;
+let signingKey: GenerateKeyPairResult['privateKey'];
 let publicJwk: JWK;
 let memberPasswordHash = '';
 
