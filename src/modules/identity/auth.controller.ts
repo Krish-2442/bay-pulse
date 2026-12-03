@@ -1,14 +1,25 @@
 import type { Request, Response } from 'express';
 
+import { env } from '../../config/env.js';
 import type { ValidatedInput } from '../../http/validate.js';
 import { AppError } from '../../shared/app-error.js';
 import { getAuth } from './auth.middleware.js';
 import * as authService from './auth.service.js';
-import type { LoginBody, RegisterBody, VerifyEmailBody } from './identity.validation.js';
+import type {
+    LoginBody,
+    OAuthCallbackQuery,
+    OAuthProviderParams,
+    RegisterBody,
+    VerifyEmailBody,
+} from './identity.validation.js';
+import * as oauthService from './oauth.service.js';
 import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_OPTIONS } from './token.service.js';
 
-const readRefreshCookie = (req: Request): string | undefined => {
-    const value: unknown = req.cookies[REFRESH_COOKIE_NAME];
+type OAuthStartInput = ValidatedInput<unknown, unknown, OAuthProviderParams>;
+type OAuthCallbackInput = ValidatedInput<unknown, OAuthCallbackQuery, OAuthProviderParams>;
+
+const readCookie = (req: Request, name: string): string | undefined => {
+    const value: unknown = req.cookies[name];
     return typeof value === 'string' ? value : undefined;
 };
 
@@ -45,7 +56,7 @@ export const login = async (_req: Request, res: Response): Promise<void> => {
 
 export const refresh = async (req: Request, res: Response): Promise<void> => {
     try {
-        const issued = await authService.refresh(readRefreshCookie(req));
+        const issued = await authService.refresh(readCookie(req, REFRESH_COOKIE_NAME));
         sendSession(res, issued);
     } catch (error) {
         // A rejected token is cleared so the browser stops replaying it; an outage (5xx) keeps it.
@@ -58,10 +69,37 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const logout = async (req: Request, res: Response): Promise<void> => {
-    await authService.logout(readRefreshCookie(req));
+    await authService.logout(readCookie(req, REFRESH_COOKIE_NAME));
 
     res.clearCookie(REFRESH_COOKIE_NAME, REFRESH_COOKIE_OPTIONS);
     res.status(204).end();
+};
+
+export const startOAuth = (_req: Request, res: Response): void => {
+    const { params } = res.locals.input as OAuthStartInput;
+    const cookieOptions = oauthService.oauthFlowCookieOptions(params.provider);
+
+    const { authorizationUrl, flowCookie } = oauthService.startOAuth(params.provider);
+
+    res.cookie(oauthService.OAUTH_FLOW_COOKIE, flowCookie, cookieOptions);
+    res.set('Cache-Control', 'no-store');
+    res.redirect(302, authorizationUrl);
+};
+
+export const completeOAuth = async (req: Request, res: Response): Promise<void> => {
+    const { params, query } = res.locals.input as OAuthCallbackInput;
+    const cookieOptions = oauthService.oauthFlowCookieOptions(params.provider);
+    const flowCookie = readCookie(req, oauthService.OAUTH_FLOW_COOKIE);
+
+    // Single use: the flow cookie is cleared on success and on every failure alike.
+    res.clearCookie(oauthService.OAUTH_FLOW_COOKIE, cookieOptions);
+    res.set('Cache-Control', 'no-store');
+
+    const refreshToken = await oauthService.completeOAuth(params.provider, query, flowCookie);
+
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, REFRESH_COOKIE_OPTIONS);
+    // No token ever rides in a URL; the app lands and calls /auth/refresh for its access token.
+    res.redirect(302, env.APP_ORIGIN);
 };
 
 export const getMe = async (_req: Request, res: Response): Promise<void> => {

@@ -32,6 +32,9 @@ const envShape = z.object({
     PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
     APP_ORIGIN: z.url(),
+    // OAuth callback base, registered character for character with each provider; never taken
+    // from the Host header. Equals APP_ORIGIN in production, where one origin serves both.
+    API_ORIGIN: z.url(),
     CORS_ORIGINS: z.string().transform(parseOrigins).pipe(z.array(z.url()).min(1)),
 
     // Least-privilege app role only; the owner (migration) credentials stay with the Prisma CLI.

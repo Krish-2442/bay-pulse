@@ -10,7 +10,18 @@ export interface VerifyEmailMessage {
     };
 }
 
-export type MailMessage = VerifyEmailMessage;
+export interface InvitationMessage {
+    template: 'invitation';
+    to: string;
+    data: {
+        organizationName: string;
+        inviterName: string;
+        role: string;
+        acceptUrl: string;
+    };
+}
+
+export type MailMessage = VerifyEmailMessage | InvitationMessage;
 
 const logger = createLogger('mail');
 

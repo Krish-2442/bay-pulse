@@ -11,6 +11,7 @@ import { createApiDocsRouter } from './http/openapi-document.js';
 import { requestId } from './http/request-id.js';
 import { createRequestLogger } from './http/request-logger.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
+import { createOrgsRouter } from './modules/identity/orgs.routes.js';
 
 export interface AppDependencies {
     logger: Logger;
@@ -36,6 +37,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use(createApiDocsRouter());
 
     app.use('/api/v1', createAuthRouter());
+    app.use('/api/v1', createOrgsRouter());
 
     app.use(notFound);
     app.use(errorHandler);
