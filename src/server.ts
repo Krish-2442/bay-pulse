@@ -7,6 +7,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { pgPool, pingDatabase } from './infra/db/pg-pool.js';
 import { closeDatabase } from './infra/db/prisma-client.js';
+import { closeMailer, verifyMailer } from './infra/mail/mailer.js';
 import { closeRedis, pingRedis, redis } from './infra/redis/redis-client.js';
 import { createLogger } from './shared/logger.js';
 
@@ -59,6 +60,8 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     forcedExit.unref();
 
     await closeServer(server, DRAIN_TIMEOUT_MS);
+    // In-flight requests have drained, so no send is still using a pooled SMTP connection.
+    closeMailer();
     await Promise.allSettled([closeDatabase(), closeRedis()]);
 
     logger.info('Shutdown complete');
@@ -72,6 +75,8 @@ server.on('error', (error) => {
 
 server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, nodeEnv: env.NODE_ENV }, 'API listening');
+    // Never fatal: a mail outage must not stop bookings; it only makes email-sending routes 503.
+    void verifyMailer();
 });
 
 // npm and tsx relay Ctrl+C, so a second signal can arrive mid-drain; the draining guard ignores it.
