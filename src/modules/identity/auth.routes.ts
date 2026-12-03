@@ -5,6 +5,8 @@ import * as authController from './auth.controller.js';
 import { requireAuth } from './auth.middleware.js';
 import {
     loginBodySchema,
+    oauthCallbackQuerySchema,
+    oauthProviderParamsSchema,
     registerBodySchema,
     verifyEmailBodySchema,
 } from './identity.validation.js';
@@ -22,6 +24,17 @@ export const createAuthRouter = (): Router => {
     router.post('/auth/login', validate({ body: loginBodySchema }), authController.login);
     router.post('/auth/refresh', authController.refresh);
     router.post('/auth/logout', authController.logout);
+
+    router.get(
+        '/auth/oauth/:provider/start',
+        validate({ params: oauthProviderParamsSchema }),
+        authController.startOAuth,
+    );
+    router.get(
+        '/auth/oauth/:provider/callback',
+        validate({ params: oauthProviderParamsSchema, query: oauthCallbackQuerySchema }),
+        authController.completeOAuth,
+    );
 
     router.get('/me', requireAuth, authController.getMe);
 

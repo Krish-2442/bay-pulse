@@ -7,6 +7,7 @@ describe('loadEnv', () => {
         const env = loadEnv(process.env);
 
         expect(env.PORT).toBe(4000);
+        expect(env.API_ORIGIN).toBe('http://localhost:4000');
         expect(env.CORS_ORIGINS).toEqual(['http://localhost:5173']);
         expect(env.SMTP_USER).toBeUndefined();
     });

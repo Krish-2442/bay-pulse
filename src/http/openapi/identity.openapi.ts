@@ -163,11 +163,19 @@ const oauthPaths: ZodOpenApiPathsObject = {
             tags: ['Auth'],
             security: publicAccess,
             summary: 'Provider callback: link a verified email, set the cookie, return to the app',
-            description: 'No tokens in the URL; the app calls /auth/refresh after landing.',
+            description:
+                'No tokens in the URL; the app calls /auth/refresh after landing. 400 = missing ' +
+                'or mismatched state, or consent refused; 401 = the provider rejected the code ' +
+                'or the ID token failed verification; 403 = unverified email ' +
+                '(`details.reason: EMAIL_NOT_VERIFIED`) or suspended organization; 409 = a ' +
+                'different account from this provider is already linked.',
             requestParams: { path: oauthProviderParamsSchema, query: oauthCallbackQuerySchema },
             responses: {
                 '302': { description: 'Redirect to the app', headers: redirectHeaders },
                 '400': errorResponses.validationFailed,
+                '401': errorResponses.unauthenticated,
+                '403': errorResponses.forbidden,
+                '409': errorResponses.conflict,
                 '429': errorResponses.rateLimited,
             },
         },
@@ -230,12 +238,16 @@ const accountPaths: ZodOpenApiPathsObject = {
             operationId: 'acceptInvitation',
             tags: ['Team'],
             summary: 'Join the inviting organization',
+            description:
+                'The signed-in account must own the invited email address (403 otherwise, and ' +
+                'the invitation stays usable). Call /auth/refresh afterwards for the new role.',
             security: bearerAuth,
             requestBody: jsonBody(acceptInvitationBodySchema),
             responses: {
                 '200': jsonSuccess('Joined', currentUserSchema),
                 '400': errorResponses.validationFailed,
                 '401': errorResponses.unauthenticated,
+                '403': errorResponses.forbidden,
                 '409': errorResponses.conflict,
                 '429': errorResponses.rateLimited,
             },
@@ -263,6 +275,9 @@ const teamPaths: ZodOpenApiPathsObject = {
             operationId: 'removeTeamMember',
             tags: ['Team'],
             summary: 'Detach a member from the organization (their history stays)',
+            description:
+                'The member returns to onboarding and every one of their sessions is revoked. ' +
+                'Removing yourself is refused with 409, so an organization always keeps an admin.',
             security: bearerAuth,
             requestParams: { path: teamMemberParamsSchema },
             responses: {
@@ -271,6 +286,7 @@ const teamPaths: ZodOpenApiPathsObject = {
                 '401': errorResponses.unauthenticated,
                 '403': errorResponses.forbidden,
                 '404': errorResponses.notFound,
+                '409': errorResponses.conflict,
                 '429': errorResponses.rateLimited,
             },
         },
@@ -299,7 +315,9 @@ const adminPaths: ZodOpenApiPathsObject = {
             operationId: 'updateOrganizationStatus',
             tags: ['Platform admin'],
             summary: 'Suspend or reactivate an organization',
-            description: 'Takes effect on the next request of every member (entitlements cache).',
+            description:
+                'Takes effect on the next request of every member (entitlements cache). ' +
+                'Suspension also revokes every member session.',
             security: bearerAuth,
             requestParams: { path: organizationParamsSchema },
             requestBody: jsonBody(updateOrganizationStatusBodySchema),

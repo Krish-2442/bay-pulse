@@ -93,7 +93,8 @@ const refreshWith = (refreshToken: string) => {
 
 const latestLinkTokenFor = (email: string): string => {
     const message = outbox.findLast((mail) => mail.to === email);
-    const token = message ? new URL(message.data.verifyUrl).searchParams.get('token') : null;
+    const isVerification = message?.template === 'verify-email';
+    const token = isVerification ? new URL(message.data.verifyUrl).searchParams.get('token') : null;
 
     if (token === null) {
         throw new Error(`No verification link was sent to ${email}`);
