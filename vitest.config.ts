@@ -17,6 +17,17 @@ const onTestDatabase = (url: string | undefined): string => {
     return testUrl.toString();
 };
 
+// Logical database 1 keeps keys written by tests out of the development keyspace (database 0).
+const onTestRedis = (url: string | undefined): string => {
+    if (url === undefined) {
+        throw new Error('.env.example must define REDIS_URL');
+    }
+
+    const testUrl = new URL(url);
+    testUrl.pathname = '/1';
+    return testUrl.toString();
+};
+
 export default defineConfig({
     test: {
         environment: 'node',
@@ -39,6 +50,7 @@ export default defineConfig({
                         ...testEnv,
                         DATABASE_URL: onTestDatabase(templateEnv.DATABASE_URL),
                         MIGRATE_DATABASE_URL: onTestDatabase(templateEnv.MIGRATE_DATABASE_URL),
+                        REDIS_URL: onTestRedis(templateEnv.REDIS_URL),
                     },
                     globalSetup: ['tests/helpers/db-global-setup.ts'],
                     setupFiles: ['tests/helpers/db-setup.ts'],

@@ -10,6 +10,7 @@ import { createHealthRouter, type ReadinessProbe } from './http/health.js';
 import { createApiDocsRouter } from './http/openapi-document.js';
 import { requestId } from './http/request-id.js';
 import { createRequestLogger } from './http/request-logger.js';
+import { createAuthRouter } from './modules/identity/auth.routes.js';
 
 export interface AppDependencies {
     logger: Logger;
@@ -33,6 +34,8 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
 
     app.use(createHealthRouter(readiness));
     app.use(createApiDocsRouter());
+
+    app.use('/api/v1', createAuthRouter());
 
     app.use(notFound);
     app.use(errorHandler);

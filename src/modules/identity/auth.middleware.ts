@@ -1,0 +1,86 @@
+import type { NextFunction, Request, Response } from 'express';
+
+import { OrgStatus, UserRole } from '../../generated/prisma/enums.js';
+import { AppError } from '../../shared/app-error.js';
+import { readOrgStatus } from './orgs.service.js';
+import { verifyAccessToken, type AccessClaims } from './token.service.js';
+
+/** Whether a service call only reads tenant data or changes it. */
+export type AccessMode = 'read' | 'write';
+
+const BEARER_PATTERN = /^Bearer\s+(\S+)$/i;
+
+/** The verified caller of the current request. Throws if requireAuth did not run first. */
+export const getAuth = (res: Response): AccessClaims => {
+    const auth = res.locals.auth as AccessClaims | undefined;
+
+    if (auth === undefined) {
+        throw new Error('requireAuth must run before this handler');
+    }
+
+    return auth;
+};
+
+export const requireAuth = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+): Promise<void> => {
+    const token = BEARER_PATTERN.exec(req.headers.authorization ?? '')?.[1];
+
+    if (token === undefined) {
+        throw new AppError('UNAUTHENTICATED', 'Missing bearer token', 401);
+    }
+
+    const claims = await verifyAccessToken(token);
+
+    // Suspension applies on the very next request instead of when the 15-minute token expires.
+    if (claims.orgId !== null) {
+        const status = await readOrgStatus(claims.orgId);
+
+        if (status === null) {
+            throw new AppError('UNAUTHENTICATED', 'Organization no longer exists', 401);
+        }
+
+        if (status === OrgStatus.SUSPENDED) {
+            throw new AppError('ORG_SUSPENDED', 'Your organization is suspended', 403);
+        }
+    }
+
+    res.locals.auth = claims;
+    next();
+};
+
+export const requireRole = (...allowedRoles: UserRole[]) => {
+    return (_req: Request, res: Response, next: NextFunction): void => {
+        const { role } = getAuth(res);
+
+        // Users still onboarding have no role, so they never pass a role check.
+        if (role === null || !allowedRoles.includes(role)) {
+            throw new AppError('FORBIDDEN', 'Your role does not allow this action', 403);
+        }
+
+        next();
+    };
+};
+
+/**
+ * Throws 404 unless the caller belongs to one of the organizations that own the record. Another
+ * tenant's record must look exactly like a missing one, so ids cannot be probed with 403 vs 404.
+ * Platform admins may read every tenant's records but never change them.
+ */
+export const assertTenantAccess = (
+    auth: AccessClaims,
+    ownerOrgIds: readonly string[],
+    mode: AccessMode,
+): void => {
+    if (auth.orgId !== null && ownerOrgIds.includes(auth.orgId)) {
+        return;
+    }
+
+    if (auth.role === UserRole.PLATFORM_ADMIN && mode === 'read') {
+        return;
+    }
+
+    throw new AppError('NOT_FOUND', 'Resource not found', 404);
+};

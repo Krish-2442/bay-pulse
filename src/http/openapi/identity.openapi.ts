@@ -123,6 +123,7 @@ const authPaths: ZodOpenApiPathsObject = {
             responses: {
                 '200': { ...jsonSuccess('Rotated', sessionSchema), headers: setCookieHeader },
                 '401': refreshRejected,
+                '403': errorResponses.forbidden,
                 '429': errorResponses.rateLimited,
             },
         },
@@ -183,6 +184,7 @@ const accountPaths: ZodOpenApiPathsObject = {
             responses: {
                 '200': jsonSuccess('Current user', currentUserSchema),
                 '401': errorResponses.unauthenticated,
+                '403': errorResponses.forbidden,
                 '429': errorResponses.rateLimited,
             },
         },

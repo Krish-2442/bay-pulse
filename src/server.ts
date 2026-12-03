@@ -20,6 +20,9 @@ pgPool.on('error', (error) => logger.warn({ err: error }, 'Idle PostgreSQL clien
 redis.on('error', (error) => logger.warn({ err: error }, 'Redis connection error'));
 redis.on('ready', () => logger.info('Redis connection ready'));
 
+// A failed first attempt is already logged by the error listener and retried by ioredis.
+redis.connect().catch(() => undefined);
+
 const app = createApp({
     logger,
     readiness: {
