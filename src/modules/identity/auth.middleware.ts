@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { OrgStatus, UserRole } from '../../generated/prisma/enums.js';
 import { AppError } from '../../shared/app-error.js';
-import { readOrgStatus } from './orgs.service.js';
+import { getEntitlements, type Entitlements } from '../billing/entitlements.service.js';
 import { verifyAccessToken, type AccessClaims } from './token.service.js';
 
 /** Whether a service call only reads tenant data or changes it. */
@@ -21,6 +21,28 @@ export const getAuth = (res: Response): AccessClaims => {
     return auth;
 };
 
+/** Entitlements of the caller's organization, loaded once per request by requireAuth. */
+export const getCallerEntitlements = (res: Response): Entitlements => {
+    const entitlements = res.locals.entitlements as Entitlements | undefined;
+
+    if (entitlements === undefined) {
+        throw new Error('requireAuth must run first, for a caller who belongs to an organization');
+    }
+
+    return entitlements;
+};
+
+/** The caller's organization: the scope of idempotency keys on organization routes. */
+export const getCallerOrgId = (res: Response): string => {
+    const { orgId } = getAuth(res);
+
+    if (orgId === null) {
+        throw new AppError('FORBIDDEN', 'Your role does not allow this action', 403);
+    }
+
+    return orgId;
+};
+
 export const requireAuth = async (
     req: Request,
     res: Response,
@@ -36,15 +58,18 @@ export const requireAuth = async (
 
     // Suspension applies on the very next request instead of when the 15-minute token expires.
     if (claims.orgId !== null) {
-        const status = await readOrgStatus(claims.orgId);
+        const entitlements = await getEntitlements(claims.orgId);
 
-        if (status === null) {
+        if (entitlements === null) {
             throw new AppError('UNAUTHENTICATED', 'Organization no longer exists', 401);
         }
 
-        if (status === OrgStatus.SUSPENDED) {
+        if (entitlements.status === OrgStatus.SUSPENDED) {
             throw new AppError('ORG_SUSPENDED', 'Your organization is suspended', 403);
         }
+
+        // Read once here; the rate limiter and requireFeature reuse it without another round trip.
+        res.locals.entitlements = entitlements;
     }
 
     res.locals.auth = claims;

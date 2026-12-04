@@ -9,7 +9,7 @@ import { sendMail } from '../../infra/mail/mailer.js';
 import { redis } from '../../infra/redis/redis-client.js';
 import { AppError } from '../../shared/app-error.js';
 import { newId } from '../../shared/ids.js';
-import { createLogger } from '../../shared/logger.js';
+import { getEntitlements, invalidateEntitlements } from '../billing/entitlements.service.js';
 import { getCurrentUser } from './auth.service.js';
 import type {
     AcceptInvitationBody,
@@ -40,11 +40,6 @@ interface OrganizationRow {
 }
 
 const INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
-
-const logger = createLogger('identity');
-
-// The entitlements document also carries type, plan and limits; only the status matters here.
-const cachedStatusSchema = z.object({ status: z.enum(OrgStatus) });
 
 const storedInvitationSchema = z.object({
     organizationId: z.uuid(),
@@ -123,51 +118,14 @@ const organizationOf = (auth: AccessClaims): string => {
     return auth.orgId;
 };
 
-const readCachedStatus = async (orgId: string): Promise<OrgStatus | null> => {
-    try {
-        const cached = await redis.get(`ent:${orgId}`);
-
-        if (cached === null) {
-            return null;
-        }
-
-        const parsed = cachedStatusSchema.safeParse(JSON.parse(cached));
-        return parsed.success ? parsed.data.status : null;
-    } catch (error) {
-        logger.warn({ err: error, orgId }, 'Entitlements cache unreadable; using PostgreSQL');
-        return null;
-    }
-};
-
 /**
- * Current status of an organization, or null if it does not exist. The `ent:{orgId}` cache is
- * read first; a miss, a malformed entry or an unreachable Redis falls back to PostgreSQL, the
- * source of truth, so a Redis outage never locks users out.
+ * Current status of an organization, or null if it does not exist. Reads the `ent:{orgId}`
+ * cache-aside entry, so a miss, a malformed entry or an unreachable Redis falls back to
+ * PostgreSQL, the source of truth, and a Redis outage never locks users out.
  */
 export const readOrgStatus = async (orgId: string): Promise<OrgStatus | null> => {
-    const cachedStatus = await readCachedStatus(orgId);
-
-    if (cachedStatus !== null) {
-        return cachedStatus;
-    }
-
-    const organization = await prisma.organization.findUnique({
-        where: { id: orgId },
-        select: { status: true },
-    });
-
-    return organization?.status ?? null;
-};
-
-/** Drops the cached entitlements so the next request of every member reads PostgreSQL. */
-export const invalidateEntitlements = async (orgId: string): Promise<void> => {
-    try {
-        await redis.del(`ent:${orgId}`);
-    } catch (error) {
-        // The committed change stands: readOrgStatus already reads PostgreSQL while Redis is
-        // unreachable, and the 300 s TTL bounds any entry that survives.
-        logger.error({ err: error, orgId }, 'Entitlements cache invalidation failed');
-    }
+    const entitlements = await getEntitlements(orgId);
+    return entitlements?.status ?? null;
 };
 
 /**

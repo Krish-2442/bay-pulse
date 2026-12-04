@@ -345,7 +345,8 @@ describe('requireAuth on GET /me', () => {
         const member = await createMember();
         const { accessToken } = await signIn(member.email);
         const cacheKey = `ent:${member.orgId}`;
-        const suspendedEntry = { type: 'OPERATOR', status: 'SUSPENDED', plan: 'FREE', limits: {} };
+        const limits = { requestsPerMinute: 60, bookingHorizonDays: 7 };
+        const suspendedEntry = { type: 'OPERATOR', status: 'SUSPENDED', plan: 'FREE', limits };
 
         const getMe = () => {
             return request(app).get('/api/v1/me').set('Authorization', `Bearer ${accessToken}`);
@@ -355,12 +356,16 @@ describe('requireAuth on GET /me', () => {
         const cachedSuspension = await getMe();
         await redis.del(cacheKey);
         const afterInvalidation = await getMe();
+        const repopulated = await redis.get(cacheKey);
         await setOrgStatus(member.orgId, 'SUSPENDED');
+        // Cache-aside: a committed change shows once ent: is dropped, as the admin route does.
+        await redis.del(cacheKey);
         const databaseSuspension = await getMe();
 
         expect(cachedSuspension.status).toBe(403);
         expect(cachedSuspension.body.error.code).toBe('ORG_SUSPENDED');
         expect(afterInvalidation.status).toBe(200);
+        expect(JSON.parse(repopulated ?? 'null')).toMatchObject({ status: 'ACTIVE', plan: 'FREE' });
         expect(databaseSuspension.status).toBe(403);
     });
 });
