@@ -319,7 +319,8 @@ describe('platform admin', () => {
         const admin = await createAccount(orgId, 'OPERATOR_ADMIN');
         const refreshToken = await issueRefreshToken(admin.id);
         const cacheKey = `ent:${orgId}`;
-        const activeEntry = { type: 'OPERATOR', status: 'ACTIVE', plan: 'FREE', limits: {} };
+        const limits = { requestsPerMinute: 60, bookingHorizonDays: 7 };
+        const activeEntry = { type: 'OPERATOR', status: 'ACTIVE', plan: 'FREE', limits };
         await redis.set(cacheKey, JSON.stringify(activeEntry), 'EX', 300);
 
         const setStatus = (id: string, status: string) => {
