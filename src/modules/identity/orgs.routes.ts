@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import { UserRole } from '../../generated/prisma/enums.js';
 import { validate } from '../../http/validate.js';
+import { rateLimitCaller } from '../billing/entitlements.middleware.js';
 import { requireAuth, requireRole } from './auth.middleware.js';
 import {
     acceptInvitationBodySchema,
@@ -16,7 +17,8 @@ import * as orgsController from './orgs.controller.js';
 
 /**
  * Mounted under /api/v1. Creating an organization and accepting an invitation need no role, so a
- * user who is still onboarding can reach them; everything else is role-gated.
+ * user who is still onboarding can reach them; everything else is role-gated. Organization
+ * members spend their organization's budget; org-less callers spend a per-user one.
  */
 export const createOrgsRouter = (): Router => {
     const router = Router();
@@ -26,12 +28,14 @@ export const createOrgsRouter = (): Router => {
     router.post(
         '/organizations',
         requireAuth,
+        rateLimitCaller,
         validate({ body: createOrganizationBodySchema }),
         orgsController.createOrganization,
     );
     router.post(
         '/invitations',
         requireAuth,
+        rateLimitCaller,
         teamAdmin,
         validate({ body: createInvitationBodySchema }),
         orgsController.createInvitation,
@@ -39,14 +43,16 @@ export const createOrgsRouter = (): Router => {
     router.post(
         '/invitations/accept',
         requireAuth,
+        rateLimitCaller,
         validate({ body: acceptInvitationBodySchema }),
         orgsController.acceptInvitation,
     );
 
-    router.get('/team', requireAuth, teamAdmin, orgsController.listTeam);
+    router.get('/team', requireAuth, rateLimitCaller, teamAdmin, orgsController.listTeam);
     router.delete(
         '/team/:userId',
         requireAuth,
+        rateLimitCaller,
         teamAdmin,
         validate({ params: teamMemberParamsSchema }),
         orgsController.removeTeamMember,
@@ -55,6 +61,7 @@ export const createOrgsRouter = (): Router => {
     router.get(
         '/admin/organizations',
         requireAuth,
+        rateLimitCaller,
         platformAdmin,
         validate({ query: adminOrganizationsQuerySchema }),
         orgsController.listOrganizations,
@@ -62,6 +69,7 @@ export const createOrgsRouter = (): Router => {
     router.patch(
         '/admin/organizations/:id',
         requireAuth,
+        rateLimitCaller,
         platformAdmin,
         validate({ params: organizationParamsSchema, body: updateOrganizationStatusBodySchema }),
         orgsController.updateOrganizationStatus,
