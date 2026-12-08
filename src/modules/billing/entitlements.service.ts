@@ -37,6 +37,10 @@ type CacheLookup =
 
 export const ENTITLEMENTS_TTL_SECONDS = 300;
 
+/** Free operators run one bookable facility with at most 4 active doors; Pro has no cap. */
+export const FREE_PLAN_FACILITY_LIMIT = 1;
+export const FREE_PLAN_ACTIVE_DOOR_LIMIT = 4;
+
 const FREE_LIMITS: PlanLimits = { requestsPerMinute: 60, bookingHorizonDays: 7 };
 const PRO_LIMITS: PlanLimits = { requestsPerMinute: 600, bookingHorizonDays: 30 };
 
