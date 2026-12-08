@@ -16,6 +16,8 @@ interface DocumentedOperation {
 }
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+const OPERATIONS_TAGS = ['Facilities', 'Availability', 'Appointments', 'Yard', 'Ledger'];
+const SIGNED_IN_ERRORS = ['401', '403', '429', '503'];
 
 const app = createApp({
     logger: createLogger('test'),
@@ -74,7 +76,7 @@ const readScriptSrc = (header: string | undefined): string => {
 };
 
 describe('GET /api/openapi.json', () => {
-    it('serves an OpenAPI 3.1 document with one unique id per identity operation', async () => {
+    it('serves an OpenAPI 3.1 document with one unique id per operation', async () => {
         const response = await request(app).get('/api/openapi.json');
         const operations = listOperations(response.body);
         const operationIds = operations.map(({ operation }) => operation.operationId);
@@ -85,9 +87,9 @@ describe('GET /api/openapi.json', () => {
         expect(response.body.servers).toEqual([{ url: '/', description: 'This server' }]);
         expect(new Set(operationIds).size).toBe(operationIds.length);
         expect(operationIds).toEqual(
-            expect.arrayContaining(['register', 'login', 'refreshSession', 'createOrganization']),
+            expect.arrayContaining(['register', 'login', 'bookAppointment', 'listLedgerEntries']),
         );
-        expect(operationIds).toHaveLength(15);
+        expect(operationIds).toHaveLength(41);
     });
 
     it('resolves every $ref and declares every path template parameter', async () => {
@@ -114,6 +116,70 @@ describe('GET /api/openapi.json', () => {
         const errorSchema = response.body.components.schemas.ErrorEnvelope;
 
         expect(errorSchema.properties.error.properties.code.enum).toEqual([...ERROR_CODES]);
+    });
+});
+
+describe('shared operations contract', () => {
+    it('requires an Idempotency-Key header on exactly the three retry-safe writes', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+        const idempotentIds: unknown[] = [];
+
+        for (const { operation } of listOperations(document)) {
+            const parameters = (operation.parameters ?? []) as JsonObject[];
+            const header = parameters.find((param) => param.name === 'Idempotency-Key');
+
+            if (header !== undefined) {
+                expect(header.in).toBe('header');
+                expect(header.required).toBe(true);
+                idempotentIds.push(operation.operationId);
+            }
+        }
+
+        expect(idempotentIds.sort()).toEqual([
+            'bookAppointment',
+            'createWalkIn',
+            'rescheduleAppointment',
+        ]);
+    });
+
+    it('documents auth, rate-limit and 503 answers plus RateLimit-* success headers', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+
+        for (const { path, operation } of listOperations(document)) {
+            const responses = operation.responses as JsonObject;
+            const tags = operation.tags as string[];
+
+            expect(Object.keys(responses), path).toContain('503');
+
+            if (!OPERATIONS_TAGS.includes(tags[0] ?? '')) {
+                continue;
+            }
+
+            expect(Object.keys(responses), path).toEqual(expect.arrayContaining(SIGNED_IN_ERRORS));
+
+            for (const [status, response] of Object.entries(responses)) {
+                if (status.startsWith('2')) {
+                    const headers = (response as JsonObject).headers as JsonObject;
+
+                    expect(Object.keys(headers), `${path} ${status}`).toEqual(
+                        expect.arrayContaining(['RateLimit-Limit', 'RateLimit-Remaining']),
+                    );
+                }
+            }
+        }
+    });
+
+    it('publishes the shared 402, 429 and 503 responses as reusable components', async () => {
+        const response = await request(app).get('/api/openapi.json');
+        const components = response.body.components.responses;
+        const rateLimitedHeaders = Object.keys(components.RateLimited.headers);
+
+        expect(Object.keys(components)).toEqual(
+            expect.arrayContaining(['PaymentRequired', 'RateLimited', 'DependencyUnavailable']),
+        );
+        expect(rateLimitedHeaders).toEqual(
+            expect.arrayContaining(['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining']),
+        );
     });
 });
 
