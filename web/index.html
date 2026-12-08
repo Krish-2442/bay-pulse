@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="description" content="BayPulse dock scheduling and yard operations" />
+        <link rel="icon" href="data:," />
+        <title>BayPulse</title>
+        <script>
+            // Runs before first paint, so a dark-mode user never sees a light flash
+            (function () {
+                var stored = null;
+                try {
+                    stored = window.localStorage.getItem('theme');
+                } catch (error) {
+                    stored = null;
+                }
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var isDark = stored === 'dark' || (stored !== 'light' && prefersDark);
+                document.documentElement.classList.toggle('dark', isDark);
+                document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+            })();
+        </script>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="/src/main.tsx"></script>
+    </body>
+</html>
