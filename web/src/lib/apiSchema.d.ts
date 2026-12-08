@@ -283,6 +283,488 @@ export interface paths {
         patch: operations['updateOrganizationStatus'];
         trace?: never;
     };
+    '/api/v1/facilities': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Facilities of the caller organization, oldest first
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK, PLATFORM_ADMIN.
+         */
+        get: operations['listFacilities'];
+        put?: never;
+        /**
+         * Create a facility with its operating hours, slot grid and fees
+         * @description Roles: OPERATOR_ADMIN. The server generates the booking code. On the Free plan only the oldest facility takes new bookings; extra facilities answer 402.
+         */
+        post: operations['createFacility'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/facilities/{fid}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change facility settings
+         * @description Roles: OPERATOR_ADMIN. Send only the fields that change. Cached availability for the facility is dropped after the change commits.
+         */
+        patch: operations['updateFacility'];
+        trace?: never;
+    };
+    '/api/v1/facilities/lookup': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a facility by the booking code an operator shared
+         * @description Roles: CARRIER_DISPATCHER. Unknown codes and suspended operators: 404.
+         */
+        get: operations['lookupFacility'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/facilities/{fid}/doors': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dock doors of a facility, in creation order
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK, PLATFORM_ADMIN.
+         */
+        get: operations['listDoors'];
+        put?: never;
+        /**
+         * Add a dock door
+         * @description Roles: OPERATOR_ADMIN. The Free plan books only the first 4 active doors.
+         */
+        post: operations['createDoor'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/facilities/{fid}/doors/{doorId}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename, activate or deactivate a door
+         * @description Roles: OPERATOR_ADMIN. Deactivating keeps existing appointments; the door only stops taking new bookings.
+         */
+        patch: operations['updateDoor'];
+        trace?: never;
+    };
+    '/api/v1/facilities/{fid}/availability': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Free doors per slot for one local date and door type
+         * @description Roles: CARRIER_DISPATCHER (limited per operator plan), OPERATOR_ADMIN, GATE_CLERK, PLATFORM_ADMIN. Served from a 60-second cache that every booking change clears.
+         */
+        get: operations['getAvailability'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/facilities/{fid}/board': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Yard Board snapshot: doors, appointments, yard queue, detention
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK, PLATFORM_ADMIN. Load this first, then apply live events from the yard stream.
+         */
+        get: operations['getYardBoard'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/facilities/{fid}/appointments': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book a dock appointment (the first free door of the type is assigned)
+         * @description Roles: CARRIER_DISPATCHER. Atomic: the facility and the chosen door are locked in one transaction, so two carriers can never get the same door and slot.
+         */
+        post: operations['bookAppointment'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/facilities/{fid}/walk-ins': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book and check in a truck that arrived without an appointment
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK. Starts at the current slot boundary in facility time and must end before closing.
+         */
+        post: operations['createWalkIn'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/carriers': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a carrier organization by name for a walk-in
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK. At most 20 matches.
+         */
+        get: operations['searchCarriers'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Appointments visible to the caller, newest first (keyset pagination)
+         * @description Roles: CARRIER_DISPATCHER (own bookings), OPERATOR_ADMIN, GATE_CLERK, PLATFORM_ADMIN. `from` and `to` are facility-local dates, inclusive.
+         */
+        get: operations['listAppointments'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One appointment */
+        get: operations['getAppointment'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/events': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audit trail of an appointment, oldest first */
+        get: operations['listAppointmentEvents'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/reschedule': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a confirmed appointment to another slot
+         * @description Roles: CARRIER_DISPATCHER. Allowed only before the late-cancel window opens.
+         */
+        post: operations['rescheduleAppointment'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/cancel': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an appointment
+         * @description Roles: CARRIER_DISPATCHER, OPERATOR_ADMIN. A carrier cancelling inside the late-cancel window is charged the late-cancel fee; operators never are.
+         */
+        post: operations['cancelAppointment'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/gate-pass': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download link for the gate pass PDF
+         * @description Roles: CARRIER_DISPATCHER (own), OPERATOR_ADMIN, GATE_CLERK. 202 means the PDF is still being generated; retry after a few seconds.
+         */
+        get: operations['getGatePass'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/check-in': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Truck arrived at the gate: CONFIRMED to CHECKED_IN
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK.
+         */
+        post: operations['checkInAppointment'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/at-door': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Truck docked: CHECKED_IN to AT_DOOR
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK. One truck per door at a time.
+         */
+        post: operations['markAtDoor'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/complete': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Truck departed: AT_DOOR to COMPLETED, posts lumper and detention charges
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK. Detention bills completed 15-minute blocks after free time; the charges and the status change commit together.
+         */
+        post: operations['completeAppointment'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/move': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an appointment to another door of the same facility
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK.
+         */
+        post: operations['moveAppointment'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/pallets': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct the pallet count before departure
+         * @description Roles: OPERATOR_ADMIN, GATE_CLERK. Lumper charges use the final count.
+         */
+        patch: operations['updatePallets'];
+        trace?: never;
+    };
+    '/api/v1/appointments/{id}/waive-fee': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Waive a no-show or late-cancel fee with a reversing journal
+         * @description Roles: OPERATOR_ADMIN. At most once per appointment.
+         */
+        post: operations['waiveFee'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/balances': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Running balance per operator and carrier pair
+         * @description Roles: OPERATOR_ADMIN (one row per carrier), CARRIER_DISPATCHER (one row per operator). Always summed from ledger lines, never stored; cached for 5 minutes and cleared by every journal of the pair.
+         */
+        get: operations['listBalances'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/ledger': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ledger lines, newest first (keyset pagination)
+         * @description Roles: OPERATOR_ADMIN, CARRIER_DISPATCHER. Lines are append-only; a waived fee appears as a reversing journal, never as an edit.
+         */
+        get: operations['listLedgerEntries'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -331,6 +813,182 @@ export interface components {
         UpdateOrganizationStatusRequest: {
             /** @enum {string} */
             status: 'ACTIVE' | 'SUSPENDED';
+        };
+        CreateFacilityRequest: {
+            /** @example Bhiwandi DC-1 */
+            name: string;
+            /**
+             * @description IANA time zone of the facility
+             * @example Asia/Kolkata
+             */
+            timezone: string;
+            /**
+             * @description Facility-local wall-clock time (24-hour HH:MM)
+             * @example 06:00
+             */
+            opensAt: string;
+            /**
+             * @description Facility-local wall-clock time (24-hour HH:MM)
+             * @example 06:00
+             */
+            closesAt: string;
+            slotMinutes: 15 | 30 | 60;
+            maxSlotsPerBooking: number;
+            graceMinutes: number;
+            freeMinutes: number;
+            lateCancelWindowMinutes: number;
+            maxDailyAppointments: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            detentionBlockPaise: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            lumperPalletPaise: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            noShowFeePaise: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            lateCancelFeePaise: number;
+        };
+        UpdateFacilityRequest: {
+            /** @example Bhiwandi DC-1 */
+            name?: string;
+            /**
+             * @description IANA time zone of the facility
+             * @example Asia/Kolkata
+             */
+            timezone?: string;
+            /**
+             * @description Facility-local wall-clock time (24-hour HH:MM)
+             * @example 06:00
+             */
+            opensAt?: string;
+            /**
+             * @description Facility-local wall-clock time (24-hour HH:MM)
+             * @example 06:00
+             */
+            closesAt?: string;
+            slotMinutes?: 15 | 30 | 60;
+            maxSlotsPerBooking?: number;
+            graceMinutes?: number;
+            freeMinutes?: number;
+            lateCancelWindowMinutes?: number;
+            maxDailyAppointments?: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            detentionBlockPaise?: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            lumperPalletPaise?: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            noShowFeePaise?: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            lateCancelFeePaise?: number;
+        };
+        CreateDoorRequest: {
+            /** @example D-07 */
+            code: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+        };
+        UpdateDoorRequest: {
+            /** @example D-07 */
+            code?: string;
+            isActive?: boolean;
+        };
+        CreateAppointmentRequest: {
+            /**
+             * Format: date-time
+             * @description A slot start from the availability grid
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            startsAt: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+            /**
+             * @description Consecutive slots to reserve; the server computes endsAt
+             * @example 2
+             */
+            slotCount: number;
+            /** @example 18 */
+            palletCount: number;
+            /**
+             * @description Shipper load or PO number
+             * @example PO-48213
+             */
+            loadReference: string;
+        };
+        CreateWalkInRequest: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            carrierOrgId: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+            /**
+             * @description Consecutive slots to reserve; the server computes endsAt
+             * @example 2
+             */
+            slotCount: number;
+            /** @example 18 */
+            palletCount: number;
+            /**
+             * @description Shipper load or PO number
+             * @example PO-48213
+             */
+            loadReference: string;
+        };
+        RescheduleAppointmentRequest: {
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            startsAt: string;
+            /**
+             * @description Consecutive slots to reserve; the server computes endsAt
+             * @example 2
+             */
+            slotCount: number;
+        };
+        CancelAppointmentRequest: {
+            reason?: string;
+        };
+        MoveAppointmentRequest: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            dockDoorId: string;
+        };
+        UpdatePalletsRequest: {
+            /** @example 18 */
+            palletCount: number;
+        };
+        WaiveFeeRequest: {
+            reason: string;
         };
         RegistrationAccepted: {
             /** @description Where the verification link was sent */
@@ -495,6 +1153,429 @@ export interface components {
              */
             createdAt: string;
         };
+        FacilityList: {
+            items: components['schemas']['Facility'][];
+        };
+        Facility: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /** @example BHW1-7KQ2 */
+            bookingCode: string;
+            /** @example Bhiwandi DC-1 */
+            name: string;
+            /**
+             * @description IANA time zone of the facility
+             * @example Asia/Kolkata
+             */
+            timezone: string;
+            /**
+             * @description Facility-local wall-clock time (24-hour HH:MM)
+             * @example 06:00
+             */
+            opensAt: string;
+            /**
+             * @description Facility-local wall-clock time (24-hour HH:MM)
+             * @example 06:00
+             */
+            closesAt: string;
+            slotMinutes: 15 | 30 | 60;
+            maxSlotsPerBooking: number;
+            graceMinutes: number;
+            freeMinutes: number;
+            lateCancelWindowMinutes: number;
+            maxDailyAppointments: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            detentionBlockPaise: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            lumperPalletPaise: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            noShowFeePaise: number;
+            /**
+             * @description Amount in paise (1 INR = 100 paise)
+             * @example 150000
+             */
+            lateCancelFeePaise: number;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            createdAt: string;
+        };
+        FacilityLookup: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            name: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            operatorOrgId: string;
+            operatorName: string;
+            timezone: string;
+            opensAt: string;
+            closesAt: string;
+            slotMinutes: number;
+            maxSlotsPerBooking: number;
+            graceMinutes: number;
+            lateCancelWindowMinutes: number;
+            noShowFeePaise: number;
+            lateCancelFeePaise: number;
+            /** @description 7 on the Free plan, 30 on Pro */
+            bookingHorizonDays: number;
+        };
+        DoorList: {
+            items: components['schemas']['Door'][];
+        };
+        Door: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            facilityId: string;
+            /** @example D-07 */
+            code: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+            isActive: boolean;
+        };
+        /** @description Free-door counts only; never carrier names */
+        Availability: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            facilityId: string;
+            /** @example 2026-12-09 */
+            date: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+            timezone: string;
+            slotMinutes: number;
+            slots: components['schemas']['AvailabilitySlot'][];
+        };
+        AvailabilitySlot: {
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            startsAt: string;
+            /** @example 09:30 */
+            localTime: string;
+            /** @description Active doors of this type still free */
+            freeDoors: number;
+        };
+        YardBoard: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            facilityId: string;
+            /** @example 2026-12-09 */
+            date: string;
+            timezone: string;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            generatedAt: string;
+            doors: components['schemas']['BoardDoor'][];
+            /** @description Checked-in trucks waiting for a door, oldest check-in first */
+            yardQueue: components['schemas']['BoardAppointment'][];
+        };
+        BoardDoor: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            code: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+            isActive: boolean;
+            appointments: components['schemas']['BoardAppointment'][];
+        };
+        BoardAppointment: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            dockDoorId: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            carrierOrgId: string;
+            carrierName: string;
+            loadReference: string;
+            palletCount: number;
+            /** @enum {string} */
+            status: 'CONFIRMED' | 'CHECKED_IN' | 'AT_DOOR' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+            isWalkIn: boolean;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            endsAt: string;
+            checkedInAt: string | null;
+            /** @description Clock start + free minutes; null before check-in */
+            detentionStartsAt: string | null;
+        };
+        Appointment: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            facilityId: string;
+            facilityName: string;
+            timezone: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            dockDoorId: string;
+            doorCode: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            carrierOrgId: string;
+            carrierName: string;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            endsAt: string;
+            palletCount: number;
+            loadReference: string;
+            /** @enum {string} */
+            status: 'CONFIRMED' | 'CHECKED_IN' | 'AT_DOOR' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+            isWalkIn: boolean;
+        };
+        CarrierList: {
+            items: components['schemas']['CarrierSummary'][];
+        };
+        CarrierSummary: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            name: string;
+        };
+        AppointmentPage: {
+            items: components['schemas']['Appointment'][];
+            /** @description Null on the last page */
+            nextCursor: string | null;
+        };
+        AppointmentEventPage: {
+            items: components['schemas']['AppointmentEvent'][];
+            /** @description Null on the last page */
+            nextCursor: string | null;
+        };
+        AppointmentEvent: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /** @enum {string} */
+            eventType:
+                | 'CONFIRMED'
+                | 'CHECKED_IN'
+                | 'AT_DOOR'
+                | 'COMPLETED'
+                | 'CANCELLED'
+                | 'NO_SHOW'
+                | 'RESCHEDULED'
+                | 'DOOR_CHANGED'
+                | 'PALLETS_UPDATED'
+                | 'PAYMENT_CAPTURED'
+                | 'FEE_WAIVED';
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            occurredAt: string;
+            /** @description Null when a system timer acted */
+            actorUserId: string | null;
+            paymentId: string | null;
+            /** @description Audit text */
+            details: {
+                [key: string]: unknown;
+            } | null;
+        };
+        GatePassReady: {
+            /**
+             * Format: uri
+             * @description Presigned PDF download link
+             */
+            url: string;
+            /**
+             * @description Seconds the link stays valid
+             * @example 900
+             */
+            expiresIn: number;
+        };
+        GatePassPending: {
+            /** @constant */
+            status: 'GENERATING';
+        };
+        /** @description Charges posted in the completion journal */
+        Departure: {
+            appointment: components['schemas']['Appointment'];
+            dwellMinutes: number;
+            detentionBlocks: number;
+            detentionPaise: number;
+            lumperPaise: number;
+        };
+        BalanceList: {
+            items: components['schemas']['Balance'][];
+        };
+        Balance: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            operatorOrgId: string;
+            operatorName: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            carrierOrgId: string;
+            carrierName: string;
+            /**
+             * @description Positive = the carrier owes the operator; negative = carrier credit
+             * @example 245000
+             */
+            balancePaise: number;
+        };
+        LedgerPage: {
+            items: components['schemas']['LedgerEntry'][];
+            /** @description Null on the last page */
+            nextCursor: string | null;
+        };
+        LedgerEntry: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Journal header shared by all lines of a journal
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            eventId: string;
+            /** @enum {string} */
+            eventType:
+                | 'CONFIRMED'
+                | 'CHECKED_IN'
+                | 'AT_DOOR'
+                | 'COMPLETED'
+                | 'CANCELLED'
+                | 'NO_SHOW'
+                | 'RESCHEDULED'
+                | 'DOOR_CHANGED'
+                | 'PALLETS_UPDATED'
+                | 'PAYMENT_CAPTURED'
+                | 'FEE_WAIVED';
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            occurredAt: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            appointmentId: string;
+            loadReference: string;
+            facilityName: string;
+            /** @enum {string} */
+            account:
+                | 'CARRIER_RECEIVABLE'
+                | 'LUMPER_REVENUE'
+                | 'DETENTION_EXPENSE'
+                | 'NO_SHOW_REVENUE'
+                | 'LATE_CANCEL_REVENUE'
+                | 'GATEWAY_CLEARING';
+            /** @enum {string} */
+            direction: 'DEBIT' | 'CREDIT';
+            amountPaise: number;
+        };
     };
     responses: {
         /** @description Params, query or body failed schema validation (`VALIDATION_FAILED`) */
@@ -511,6 +1592,19 @@ export interface components {
             headers: {
                 /** @description Seconds until a request is accepted */
                 'Retry-After': string;
+                /** @description Requests allowed per 60-second window */
+                'RateLimit-Limit': string;
+                /** @description Requests left in the current window */
+                'RateLimit-Remaining': string;
+                [name: string]: unknown;
+            };
+            content: {
+                'application/json': components['schemas']['ErrorEnvelope'];
+            };
+        };
+        /** @description PostgreSQL or Redis is unreachable; safe to retry later (`DEPENDENCY_UNAVAILABLE`) */
+        DependencyUnavailable: {
+            headers: {
                 [name: string]: unknown;
             };
             content: {
@@ -546,6 +1640,15 @@ export interface components {
         };
         /** @description The resource does not exist or belongs to another tenant (`NOT_FOUND`) */
         NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                'application/json': components['schemas']['ErrorEnvelope'];
+            };
+        };
+        /** @description The operator plan does not allow this (`PLAN_LIMIT_REACHED`, `PRO_PLAN_REQUIRED`) */
+        PaymentRequired: {
             headers: {
                 [name: string]: unknown;
             };
@@ -589,6 +1692,7 @@ export interface operations {
             };
             400: components['responses']['ValidationFailed'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     verifyEmail: {
@@ -613,6 +1717,7 @@ export interface operations {
             };
             400: components['responses']['ValidationFailed'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     login: {
@@ -647,6 +1752,7 @@ export interface operations {
             401: components['responses']['Unauthenticated'];
             403: components['responses']['Forbidden'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     refreshSession: {
@@ -684,6 +1790,7 @@ export interface operations {
             };
             403: components['responses']['Forbidden'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     logout: {
@@ -705,6 +1812,7 @@ export interface operations {
                 content?: never;
             };
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     startOAuth: {
@@ -729,6 +1837,7 @@ export interface operations {
             };
             400: components['responses']['ValidationFailed'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     completeOAuth: {
@@ -760,6 +1869,7 @@ export interface operations {
             403: components['responses']['Forbidden'];
             409: components['responses']['Conflict'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     getCurrentUser: {
@@ -787,6 +1897,7 @@ export interface operations {
             401: components['responses']['Unauthenticated'];
             403: components['responses']['Forbidden'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     createOrganization: {
@@ -819,6 +1930,7 @@ export interface operations {
             401: components['responses']['Unauthenticated'];
             409: components['responses']['Conflict'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     createInvitation: {
@@ -851,6 +1963,7 @@ export interface operations {
             401: components['responses']['Unauthenticated'];
             403: components['responses']['Forbidden'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     acceptInvitation: {
@@ -884,6 +1997,7 @@ export interface operations {
             403: components['responses']['Forbidden'];
             409: components['responses']['Conflict'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     listTeam: {
@@ -911,6 +2025,7 @@ export interface operations {
             401: components['responses']['Unauthenticated'];
             403: components['responses']['Forbidden'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     removeTeamMember: {
@@ -938,6 +2053,7 @@ export interface operations {
             404: components['responses']['NotFound'];
             409: components['responses']['Conflict'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     listOrganizations: {
@@ -974,6 +2090,7 @@ export interface operations {
             401: components['responses']['Unauthenticated'];
             403: components['responses']['Forbidden'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
     updateOrganizationStatus: {
@@ -1010,6 +2127,1224 @@ export interface operations {
             403: components['responses']['Forbidden'];
             404: components['responses']['NotFound'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    listFacilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Facilities */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['FacilityList'];
+                    };
+                };
+            };
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    createFacility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CreateFacilityRequest'];
+            };
+        };
+        responses: {
+            /** @description Facility created */
+            201: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Facility'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            402: components['responses']['PaymentRequired'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    updateFacility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['UpdateFacilityRequest'];
+            };
+        };
+        responses: {
+            /** @description Updated facility */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Facility'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The merged settings break a facility rule, for example a new slot length that no longer divides the open hours (`VALIDATION_FAILED`, `details.constraint`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    lookupFacility: {
+        parameters: {
+            query: {
+                /** @description Facility booking code shared with carriers */
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Facility booking rules */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['FacilityLookup'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    listDoors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Doors */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['DoorList'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    createDoor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CreateDoorRequest'];
+            };
+        };
+        responses: {
+            /** @description Door created */
+            201: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Door'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            402: components['responses']['PaymentRequired'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description Another door of this facility already uses this code (`INVALID_STATE`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    updateDoor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+                /** @description UUIDv7 identifier (time-ordered) */
+                doorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['UpdateDoorRequest'];
+            };
+        };
+        responses: {
+            /** @description Updated door */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Door'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            402: components['responses']['PaymentRequired'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description Another door of this facility already uses this code (`INVALID_STATE`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    getAvailability: {
+        parameters: {
+            query: {
+                /** @description Facility-local calendar date (YYYY-MM-DD) */
+                date: string;
+                doorType: 'DRY' | 'REEFER';
+            };
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Availability grid */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Availability'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The date is past the operator's booking horizon (`OUTSIDE_BOOKING_HORIZON`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    getYardBoard: {
+        parameters: {
+            query: {
+                /** @description Facility-local calendar date (YYYY-MM-DD) */
+                date: string;
+            };
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Board snapshot */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['YardBoard'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    bookAppointment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (a UUID works). Retrying with the same key and body replays the first response for 24 hours instead of acting twice. */
+                'Idempotency-Key': string;
+            };
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CreateAppointmentRequest'];
+            };
+        };
+        responses: {
+            /** @description Appointment confirmed */
+            201: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    /** @description Present when this is the stored response of an earlier request */
+                    'Idempotent-Replayed'?: 'true';
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description No door is free for that slot (`SLOT_UNAVAILABLE`) or the facility is full for the day (`DAILY_CAP_REACHED`), or `REQUEST_IN_PROGRESS` while the same key still runs */
+            409: {
+                headers: {
+                    /** @description Seconds until a request is accepted */
+                    'Retry-After': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description A booking rule failed: `OUTSIDE_BOOKING_HORIZON`, `OUTSIDE_OPERATING_HOURS` or `BOOKING_NOTICE_TOO_SHORT`, or `IDEMPOTENCY_KEY_REUSED` (same key, different body) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    createWalkIn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (a UUID works). Retrying with the same key and body replays the first response for 24 hours instead of acting twice. */
+                'Idempotency-Key': string;
+            };
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CreateWalkInRequest'];
+            };
+        };
+        responses: {
+            /** @description Walk-in checked in */
+            201: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    /** @description Present when this is the stored response of an earlier request */
+                    'Idempotent-Replayed'?: 'true';
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description No door is free now (`SLOT_UNAVAILABLE`) or the facility is full for the day (`DAILY_CAP_REACHED`), or `REQUEST_IN_PROGRESS` while the same key still runs */
+            409: {
+                headers: {
+                    /** @description Seconds until a request is accepted */
+                    'Retry-After': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description The walk-in would run past closing time (`OUTSIDE_OPERATING_HOURS`), or `IDEMPOTENCY_KEY_REUSED` (same key, different body) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    searchCarriers: {
+        parameters: {
+            query: {
+                /** @description Carrier name contains */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching carriers */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['CarrierList'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    listAppointments: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                cursor?: string;
+                facilityId?: string;
+                status?:
+                    'CONFIRMED' | 'CHECKED_IN' | 'AT_DOOR' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of appointments */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['AppointmentPage'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    getAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Appointment */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    listAppointmentEvents: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['AppointmentEventPage'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    rescheduleAppointment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (a UUID works). Retrying with the same key and body replays the first response for 24 hours instead of acting twice. */
+                'Idempotency-Key': string;
+            };
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['RescheduleAppointmentRequest'];
+            };
+        };
+        responses: {
+            /** @description Rescheduled */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    /** @description Present when this is the stored response of an earlier request */
+                    'Idempotent-Replayed'?: 'true';
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description No door is free for the new slot (`SLOT_UNAVAILABLE`), the new day is full (`DAILY_CAP_REACHED`) or the appointment is no longer confirmed (`INVALID_STATE`), or `REQUEST_IN_PROGRESS` while the same key still runs */
+            409: {
+                headers: {
+                    /** @description Seconds until a request is accepted */
+                    'Retry-After': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description A booking rule failed: `OUTSIDE_BOOKING_HORIZON`, `OUTSIDE_OPERATING_HOURS` or `BOOKING_NOTICE_TOO_SHORT`, or `INSIDE_LATE_CANCEL_WINDOW`, or `IDEMPOTENCY_KEY_REUSED` (same key, different body) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    cancelAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['CancelAppointmentRequest'];
+            };
+        };
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The appointment is not in a status that allows this action (`INVALID_STATE`, with the current status in `details`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    getGatePass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presigned link */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['GatePassReady'];
+                    };
+                };
+            };
+            /** @description Still generating */
+            202: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['GatePassPending'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The appointment is not in a status that allows this action (`INVALID_STATE`, with the current status in `details`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    checkInAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checked in */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description Not confirmed (`INVALID_STATE`) or the grace period after the start time has ended (`GRACE_PERIOD_ENDED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    markAtDoor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At door */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description Not checked in (`INVALID_STATE`) or another truck is at the door (`DOOR_OCCUPIED`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    completeAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Departed */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Departure'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The appointment is not in a status that allows this action (`INVALID_STATE`, with the current status in `details`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    moveAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['MoveAppointmentRequest'];
+            };
+        };
+        responses: {
+            /** @description Moved */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The target door is booked for that time (`SLOT_UNAVAILABLE`), has a truck at it (`DOOR_OCCUPIED`), or the appointment is finished (`INVALID_STATE`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    updatePallets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['UpdatePalletsRequest'];
+            };
+        };
+        responses: {
+            /** @description Pallets updated */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The appointment is not in a status that allows this action (`INVALID_STATE`, with the current status in `details`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    waiveFee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['WaiveFeeRequest'];
+            };
+        };
+        responses: {
+            /** @description Fee waived */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Appointment'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description There is no fee to waive, or it was already waived (`INVALID_STATE`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    listBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Balances */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['BalanceList'];
+                    };
+                };
+            };
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    listLedgerEntries: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                cursor?: string;
+                /** @description Required for operators; carriers omit it and see every operator */
+                carrierOrgId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of ledger lines */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['LedgerPage'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
         };
     };
 }

@@ -12,7 +12,10 @@ import {
 import helmet from 'helmet';
 import { createDocument } from 'zod-openapi';
 
+import { appointmentsPaths } from './openapi/appointments.openapi.js';
+import { facilitiesPaths } from './openapi/facilities.openapi.js';
 import { identityPaths } from './openapi/identity.openapi.js';
+import { ledgerPaths } from './openapi/ledger.openapi.js';
 
 export const OPENAPI_JSON_PATH = '/api/openapi.json';
 export const API_DOCS_PATH = '/api/docs';
@@ -50,6 +53,11 @@ export const buildOpenApiDocument = () => {
             { name: 'Account', description: 'The signed-in user and onboarding' },
             { name: 'Team', description: 'Invitations and organization members' },
             { name: 'Platform admin', description: 'Cross-tenant operations (PLATFORM_ADMIN)' },
+            { name: 'Facilities', description: 'Facilities, dock doors and booking-code lookup' },
+            { name: 'Availability', description: 'Free-door counts per slot' },
+            { name: 'Appointments', description: 'Booking, walk-ins, rescheduling and cancelling' },
+            { name: 'Yard', description: 'Live Yard Board and gate-to-departure transitions' },
+            { name: 'Ledger', description: 'Carrier balances and double-entry ledger lines' },
         ],
         components: {
             securitySchemes: {
@@ -57,7 +65,7 @@ export const buildOpenApiDocument = () => {
                 refreshCookie: { type: 'apiKey', in: 'cookie', name: 'rt' },
             },
         },
-        paths: { ...identityPaths },
+        paths: { ...identityPaths, ...facilitiesPaths, ...appointmentsPaths, ...ledgerPaths },
     });
 };
 
