@@ -45,7 +45,8 @@ export default defineConfig({
                 extends: true,
                 test: {
                     name: 'db',
-                    include: ['tests/db/**/*.test.ts'],
+                    // Race tests share this project: one schema reset, and files never overlap.
+                    include: ['tests/db/**/*.test.ts', 'tests/race/**/*.test.ts'],
                     env: {
                         ...testEnv,
                         DATABASE_URL: onTestDatabase(templateEnv.DATABASE_URL),

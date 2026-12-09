@@ -1,11 +1,15 @@
 import { randomInt } from 'node:crypto';
 
+import type { Request } from 'express';
+
 import type { DockDoor, Facility as FacilityRow } from '../../generated/prisma/client.js';
 import { OrgStatus } from '../../generated/prisma/enums.js';
+import { idSchema } from '../../http/openapi/common.openapi.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type LockRows, type Tx } from '../../infra/db/tx.js';
 import { AppError } from '../../shared/app-error.js';
 import { readDatabaseError, SqlState } from '../../shared/pg-errors.js';
+import type { OperatorOrgResolver } from '../billing/entitlements.middleware.js';
 import {
     FREE_PLAN_ACTIVE_DOOR_LIMIT,
     FREE_PLAN_FACILITY_LIMIT,
@@ -117,6 +121,26 @@ export const findOperatorOrgId = async (facilityId: string): Promise<string | nu
     });
 
     return facility?.organizationId ?? null;
+};
+
+/**
+ * Rate-limit resolver for /facilities/:fid routes. The limiter runs before validate(), so the raw
+ * path segment is parsed here; a malformed or unknown id answers 404 before any counter is spent.
+ */
+export const resolveFacilityOperator: OperatorOrgResolver = async (req: Request) => {
+    const parsed = idSchema.safeParse(req.params.fid);
+
+    if (!parsed.success) {
+        throw notFound();
+    }
+
+    const operatorOrgId = await findOperatorOrgId(parsed.data);
+
+    if (operatorOrgId === null) {
+        throw notFound();
+    }
+
+    return operatorOrgId;
 };
 
 /** Facilities of the caller's organization, oldest first (the Free plan books the oldest). */
