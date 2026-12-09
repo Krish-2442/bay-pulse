@@ -1,17 +1,11 @@
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 
 import { UserRole } from '../../generated/prisma/enums.js';
-import { idSchema } from '../../http/openapi/common.openapi.js';
 import { validate } from '../../http/validate.js';
-import { AppError } from '../../shared/app-error.js';
-import {
-    rateLimitCaller,
-    rateLimitFacility,
-    type OperatorOrgResolver,
-} from '../billing/entitlements.middleware.js';
+import { rateLimitCaller, rateLimitFacility } from '../billing/entitlements.middleware.js';
 import { requireAuth, requireRole } from '../identity/auth.middleware.js';
 import * as facilitiesController from './facilities.controller.js';
-import { findOperatorOrgId } from './facilities.service.js';
+import { resolveFacilityOperator } from './facilities.service.js';
 import {
     availabilityQuerySchema,
     createDoorBodySchema,
@@ -22,24 +16,6 @@ import {
     updateDoorBodySchema,
     updateFacilityBodySchema,
 } from './facilities.validation.js';
-
-// The limiter runs before validate(), so the raw path segment is parsed here. A malformed or
-// unknown id answers 404 before any counter is spent.
-const operatorOfFacility: OperatorOrgResolver = async (req: Request) => {
-    const parsed = idSchema.safeParse(req.params.fid);
-
-    if (!parsed.success) {
-        throw new AppError('NOT_FOUND', 'Resource not found', 404);
-    }
-
-    const operatorOrgId = await findOperatorOrgId(parsed.data);
-
-    if (operatorOrgId === null) {
-        throw new AppError('NOT_FOUND', 'Resource not found', 404);
-    }
-
-    return operatorOrgId;
-};
 
 /**
  * Mounted under /api/v1. Operator staff manage their own facilities and doors; carriers look a
@@ -123,7 +99,7 @@ export const createFacilitiesRouter = (): Router => {
     router.get(
         '/facilities/:fid/availability',
         requireAuth,
-        rateLimitFacility(operatorOfFacility),
+        rateLimitFacility(resolveFacilityOperator),
         scheduleViewer,
         validate({ params: facilityParamsSchema, query: availabilityQuerySchema }),
         facilitiesController.getAvailability,

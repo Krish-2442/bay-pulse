@@ -269,6 +269,30 @@ export const getAvailability = async (
 };
 
 /**
+ * Drops the cached grids a booking change made stale: the given facility-local dates for one door
+ * type. The keys are known exactly, so no SCAN is needed, and UNLINK frees them off the main
+ * Redis thread. Call it only after the change has committed.
+ */
+export const invalidateAvailabilityDays = async (
+    facilityId: string,
+    dates: string[],
+    doorType: DoorType,
+): Promise<void> => {
+    const keys = [...new Set(dates)].map((date) => availabilityKey(facilityId, date, doorType));
+
+    if (keys.length === 0) {
+        return;
+    }
+
+    try {
+        await redis.unlink(...keys);
+    } catch (error) {
+        // The booking stands; the 60 s TTL bounds how long a stale grid can survive.
+        logger.error({ err: error, keys }, 'Availability cache invalidation failed');
+    }
+};
+
+/**
  * Drops every cached grid of one facility (all dates, both door types). Call it only after the
  * change has committed: a request between an early delete and the commit would re-cache old rows.
  */

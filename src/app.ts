@@ -10,6 +10,7 @@ import { createHealthRouter, type ReadinessProbe } from './http/health.js';
 import { createApiDocsRouter } from './http/openapi-document.js';
 import { requestId } from './http/request-id.js';
 import { createRequestLogger } from './http/request-logger.js';
+import { createAppointmentsRouter } from './modules/appointments/appointments.routes.js';
 import { createFacilitiesRouter } from './modules/facilities/facilities.routes.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createOrgsRouter } from './modules/identity/orgs.routes.js';
@@ -40,6 +41,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use('/api/v1', createAuthRouter());
     app.use('/api/v1', createOrgsRouter());
     app.use('/api/v1', createFacilitiesRouter());
+    app.use('/api/v1', createAppointmentsRouter());
 
     app.use(notFound);
     app.use(errorHandler);
