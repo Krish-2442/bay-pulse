@@ -16,7 +16,8 @@
     "db:drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
     "db:seed": "prisma db seed",
     "test": "vitest run --project unit",
-    "test:db": "vitest run --project db"
+    "test:db": "vitest run --project db",
+    "test:race": "vitest run --project db tests/race"
   },
   "repository": {
     "type": "git",
