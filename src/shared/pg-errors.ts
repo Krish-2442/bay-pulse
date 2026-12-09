@@ -52,6 +52,13 @@ const CONSTRAINT_RULES: readonly ConstraintRule[] = [
         statusCode: 409,
         message: 'Another truck is already at this door',
     },
+    {
+        sqlState: SqlState.UNIQUE_VIOLATION,
+        constraint: 'dock_doors_facility_id_code_key',
+        code: 'INVALID_STATE',
+        statusCode: 409,
+        message: 'Another door of this facility already uses this code',
+    },
 ];
 
 const STATE_RULES: Readonly<Partial<Record<string, ErrorRule>>> = {
