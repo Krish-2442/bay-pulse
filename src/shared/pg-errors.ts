@@ -54,6 +54,13 @@ const CONSTRAINT_RULES: readonly ConstraintRule[] = [
     },
     {
         sqlState: SqlState.UNIQUE_VIOLATION,
+        constraint: 'appointment_events_lifecycle_once',
+        code: 'INVALID_STATE',
+        statusCode: 409,
+        message: 'This step was already recorded for the appointment',
+    },
+    {
+        sqlState: SqlState.UNIQUE_VIOLATION,
         constraint: 'dock_doors_facility_id_code_key',
         code: 'INVALID_STATE',
         statusCode: 409,

@@ -1,11 +1,23 @@
 import { EntryDirection, LedgerAccount } from '../../generated/prisma/enums.js';
 import type { Tx } from '../../infra/db/tx.js';
+import { newId } from '../../shared/ids.js';
 
 export interface JournalLine {
     account: LedgerAccount;
     direction: EntryDirection;
     amountPaise: number;
 }
+
+const transfer = (
+    debit: LedgerAccount,
+    credit: LedgerAccount,
+    amountPaise: number,
+): JournalLine[] => {
+    return [
+        { account: debit, direction: EntryDirection.DEBIT, amountPaise },
+        { account: credit, direction: EntryDirection.CREDIT, amountPaise },
+    ];
+};
 
 /**
  * Writes one journal under its appointment event, skipping zero-amount lines. The deferred
@@ -18,23 +30,43 @@ export const postJournal = async (tx: Tx, eventId: string, lines: JournalLine[])
         return;
     }
 
+    // newId() is monotonic within the process, so the ledger lists lines in the order written.
     await tx.ledgerEntry.createMany({
-        data: postable.map((line) => ({ eventId, ...line })),
+        data: postable.map((line) => ({ id: newId(), eventId, ...line })),
     });
 };
 
 /** A carrier cancelled inside the window: the carrier owes the fee and the operator earns it. */
 export const lateCancelFeeJournal = (feePaise: number): JournalLine[] => {
+    return transfer(LedgerAccount.CARRIER_RECEIVABLE, LedgerAccount.LATE_CANCEL_REVENUE, feePaise);
+};
+
+/** The truck never arrived within the grace period. */
+export const noShowFeeJournal = (feePaise: number): JournalLine[] => {
+    return transfer(LedgerAccount.CARRIER_RECEIVABLE, LedgerAccount.NO_SHOW_REVENUE, feePaise);
+};
+
+/**
+ * One departure journal nets both charges against the carrier's receivable: unloading raises
+ * what the carrier owes, detention (the operator kept the truck waiting) lowers it.
+ */
+export const departureJournal = (lumperPaise: number, detentionPaise: number): JournalLine[] => {
     return [
-        {
-            account: LedgerAccount.CARRIER_RECEIVABLE,
-            direction: EntryDirection.DEBIT,
-            amountPaise: feePaise,
-        },
-        {
-            account: LedgerAccount.LATE_CANCEL_REVENUE,
-            direction: EntryDirection.CREDIT,
-            amountPaise: feePaise,
-        },
+        ...transfer(LedgerAccount.CARRIER_RECEIVABLE, LedgerAccount.LUMPER_REVENUE, lumperPaise),
+        ...transfer(
+            LedgerAccount.DETENTION_EXPENSE,
+            LedgerAccount.CARRIER_RECEIVABLE,
+            detentionPaise,
+        ),
     ];
+};
+
+/** The exact mirror of a posted journal: corrections add lines, they never edit old ones. */
+export const reversalOf = (lines: JournalLine[]): JournalLine[] => {
+    return lines.map((line) => ({
+        account: line.account,
+        direction:
+            line.direction === EntryDirection.DEBIT ? EntryDirection.CREDIT : EntryDirection.DEBIT,
+        amountPaise: line.amountPaise,
+    }));
 };

@@ -17,19 +17,24 @@ import {
     createAppointmentBodySchema,
     createWalkInBodySchema,
     listAppointmentsQuerySchema,
+    moveBodySchema,
     rescheduleBodySchema,
+    updatePalletsBodySchema,
+    waiveFeeBodySchema,
 } from './appointments.validation.js';
 
 /**
  * Mounted under /api/v1. Every write follows the locked chain: requireAuth → rate limit →
  * requireRole → idempotency (book, walk-in, reschedule) → validate → controller. Carriers spend
- * the per-(carrier, operator) budget; staff spend their organization's budget.
+ * the per-(carrier, operator) budget; staff spend their organization's budget. Yard steps
+ * (check-in, at-door, complete, move, pallets, waive-fee) are operator staff only.
  */
 export const createAppointmentsRouter = (): Router => {
     const router = Router();
     const dispatcher = requireRole(UserRole.CARRIER_DISPATCHER);
     const yardStaff = requireRole(UserRole.OPERATOR_ADMIN, UserRole.GATE_CLERK);
     const canCancel = requireRole(UserRole.CARRIER_DISPATCHER, UserRole.OPERATOR_ADMIN);
+    const operatorAdmin = requireRole(UserRole.OPERATOR_ADMIN);
     const viewers = requireRole(
         UserRole.CARRIER_DISPATCHER,
         UserRole.OPERATOR_ADMIN,
@@ -107,6 +112,56 @@ export const createAppointmentsRouter = (): Router => {
         canCancel,
         validate({ params: appointmentParamsSchema, body: cancelBodySchema }),
         appointmentsController.cancelAppointment,
+    );
+
+    // Yard steps need no Idempotency-Key: each is a guarded transition, so a retry gets 409.
+    router.post(
+        '/appointments/:id/check-in',
+        requireAuth,
+        rateLimitCaller,
+        yardStaff,
+        validate({ params: appointmentParamsSchema }),
+        appointmentsController.checkIn,
+    );
+    router.post(
+        '/appointments/:id/at-door',
+        requireAuth,
+        rateLimitCaller,
+        yardStaff,
+        validate({ params: appointmentParamsSchema }),
+        appointmentsController.markAtDoor,
+    );
+    router.post(
+        '/appointments/:id/complete',
+        requireAuth,
+        rateLimitCaller,
+        yardStaff,
+        validate({ params: appointmentParamsSchema }),
+        appointmentsController.completeAppointment,
+    );
+    router.post(
+        '/appointments/:id/move',
+        requireAuth,
+        rateLimitCaller,
+        yardStaff,
+        validate({ params: appointmentParamsSchema, body: moveBodySchema }),
+        appointmentsController.moveToDoor,
+    );
+    router.patch(
+        '/appointments/:id/pallets',
+        requireAuth,
+        rateLimitCaller,
+        yardStaff,
+        validate({ params: appointmentParamsSchema, body: updatePalletsBodySchema }),
+        appointmentsController.updatePallets,
+    );
+    router.post(
+        '/appointments/:id/waive-fee',
+        requireAuth,
+        rateLimitCaller,
+        operatorAdmin,
+        validate({ params: appointmentParamsSchema, body: waiveFeeBodySchema }),
+        appointmentsController.waiveFee,
     );
 
     return router;

@@ -14,6 +14,7 @@ import { createAppointmentsRouter } from './modules/appointments/appointments.ro
 import { createFacilitiesRouter } from './modules/facilities/facilities.routes.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createOrgsRouter } from './modules/identity/orgs.routes.js';
+import { createLedgerRouter } from './modules/ledger/ledger.routes.js';
 
 export interface AppDependencies {
     logger: Logger;
@@ -42,6 +43,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use('/api/v1', createOrgsRouter());
     app.use('/api/v1', createFacilitiesRouter());
     app.use('/api/v1', createAppointmentsRouter());
+    app.use('/api/v1', createLedgerRouter());
 
     app.use(notFound);
     app.use(errorHandler);

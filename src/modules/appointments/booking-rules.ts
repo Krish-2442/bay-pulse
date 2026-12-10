@@ -129,3 +129,15 @@ export const isInsideLateCancelWindow = (
 export const isPastGracePeriod = (startsAt: Date, now: Date, graceMinutes: number): boolean => {
     return now.getTime() >= startsAt.getTime() + graceMinutes * MINUTE_MS;
 };
+
+/** Check-in is open until the last instant of grace (inclusive); early arrivals are welcome. */
+export const assertCheckInOnTime = (startsAt: Date, now: Date, graceMinutes: number): void => {
+    const graceEndsMs = startsAt.getTime() + graceMinutes * MINUTE_MS;
+
+    if (now.getTime() > graceEndsMs) {
+        const message = 'The grace period after the start time has ended';
+        const details = { graceEndedAt: new Date(graceEndsMs).toISOString() };
+
+        throw new AppError('GRACE_PERIOD_ENDED', message, 409, details);
+    }
+};
