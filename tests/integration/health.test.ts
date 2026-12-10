@@ -65,6 +65,18 @@ describe('GET /ready', () => {
         expect(response.status).toBe(503);
         expect(response.body.error.details).toEqual({ draining: true });
     });
+
+    it('asks every client to drop its keep-alive connection while draining', async () => {
+        // supertest sends Connection: close by default, so both requests ask for keep-alive explicitly.
+        const serving = await request(buildApp()).get('/health').set('Connection', 'keep-alive');
+        const draining = await request(buildApp({ isDraining: () => true }))
+            .get('/health')
+            .set('Connection', 'keep-alive');
+
+        expect(serving.headers.connection).toBe('keep-alive');
+        expect(draining.status).toBe(200);
+        expect(draining.headers.connection).toBe('close');
+    });
 });
 
 describe('error envelope', () => {
