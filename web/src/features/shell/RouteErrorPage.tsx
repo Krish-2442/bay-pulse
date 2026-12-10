@@ -13,7 +13,7 @@ export function RouteErrorPage() {
                 title="Page not found"
                 description="This address does not exist in BayPulse."
             >
-                <Link to="/" className={`text-sm ${LINK_CLASSES}`}>
+                <Link to="/" className={`text-body ${LINK_CLASSES}`}>
                     Go to BayPulse
                 </Link>
             </AuthLayout>
@@ -22,7 +22,7 @@ export function RouteErrorPage() {
 
     return (
         <AuthLayout title="Something went wrong" description="Reload the page to try again.">
-            <Link to="/" reloadDocument className={`text-sm ${LINK_CLASSES}`}>
+            <Link to="/" reloadDocument className={`text-body ${LINK_CLASSES}`}>
                 Reload BayPulse
             </Link>
         </AuthLayout>

@@ -13,10 +13,10 @@ interface FormAlertProps {
 }
 
 const TONE_CLASSES: Record<AlertTone, string> = {
-    info: 'border-info-border bg-info-bg text-info-fg',
-    success: 'border-success-border bg-success-bg text-success-fg',
-    warning: 'border-warning-border bg-warning-bg text-warning-fg',
-    danger: 'border-danger-border bg-danger-bg text-danger-fg',
+    info: 'border-line bg-accent-subtle text-ink-1',
+    success: 'border-at-dock-line bg-at-dock-subtle text-at-dock',
+    warning: 'border-delayed-line bg-delayed-subtle text-delayed',
+    danger: 'border-line-error bg-error-subtle text-error',
 };
 
 const TONE_ICONS: Record<AlertTone, ReactNode> = {
@@ -30,14 +30,14 @@ export function FormAlert({ tone, title, children, requestId = null }: FormAlert
     return (
         <div
             role={tone === 'danger' ? 'alert' : 'status'}
-            className={`flex gap-2.5 rounded-md border px-3 py-2.5 text-sm ${TONE_CLASSES[tone]}`}
+            className={`flex gap-2.5 rounded-md border px-3 py-2.5 text-body ${TONE_CLASSES[tone]}`}
         >
             {TONE_ICONS[tone]}
             <div className="flex min-w-0 flex-col gap-0.5">
                 {title !== undefined && <p className="font-semibold">{title}</p>}
                 {children !== undefined && <div>{children}</div>}
                 {requestId !== null && (
-                    <p className="text-meta opacity-80">
+                    <p className="text-meta">
                         Request ID <span className="font-mono break-all">{requestId}</span>
                     </p>
                 )}

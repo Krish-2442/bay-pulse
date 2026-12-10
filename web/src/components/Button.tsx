@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     variant?: ButtonVariant;
@@ -10,14 +10,19 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BASE_CLASSES =
-    'inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium ' +
-    'transition-colors duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-60';
+    'inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-body ' +
+    'transition-colors duration-150 ease-out aria-busy:cursor-wait';
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-    primary: 'bg-primary text-on-primary hover:bg-primary-hover',
-    secondary: 'border border-border-input bg-surface text-fg hover:bg-surface-2',
-    ghost: 'text-fg-muted hover:bg-surface-2 hover:text-fg',
+    primary: 'bg-accent enabled:hover:bg-accent-hover text-on-accent font-semibold shadow-xs',
+    secondary: 'border border-line-strong bg-surface font-medium text-ink-1 enabled:hover:bg-hover',
+    ghost: 'font-medium text-ink-2 enabled:hover:bg-hover enabled:hover:text-ink-1',
+    danger: 'bg-danger enabled:hover:bg-danger-hover text-on-danger font-semibold shadow-xs',
 };
+
+// disabled: outranks the base colours; enabled: keeps hover off pending and disabled buttons
+const DISABLED_CLASSES =
+    'disabled:cursor-not-allowed disabled:bg-disabled disabled:text-ink-disabled disabled:shadow-none';
 
 export function Button({
     variant = 'primary',
@@ -29,14 +34,20 @@ export function Button({
     children,
     ...rest
 }: ButtonProps) {
-    const leadingIcon = isLoading ? <LoaderCircle className="size-4 animate-spin" /> : icon;
+    const leadingIcon = isLoading ? (
+        <LoaderCircle className="size-4 motion-safe:animate-spin" />
+    ) : (
+        icon
+    );
+    // A pending button keeps its colours, so a submit never flashes; only `disabled` greys it out
+    const disabledClasses = disabled === true ? DISABLED_CLASSES : '';
 
     return (
         <button
             type={type}
             disabled={disabled === true || isLoading}
             aria-busy={isLoading}
-            className={`${BASE_CLASSES} ${VARIANT_CLASSES[variant]} ${className}`}
+            className={`${BASE_CLASSES} ${VARIANT_CLASSES[variant]} ${disabledClasses} ${className}`}
             {...rest}
         >
             {leadingIcon}

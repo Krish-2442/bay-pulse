@@ -41,9 +41,9 @@ const TYPE_OPTIONS: OrganizationTypeOption[] = [
 ];
 
 const OPTION_CLASSES =
-    'flex cursor-pointer gap-3 rounded-lg border border-border bg-surface p-3 text-left ' +
-    'has-checked:border-primary has-checked:bg-surface-2 ' +
-    'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring';
+    'flex cursor-pointer gap-3 rounded-lg border border-line bg-surface p-3 text-left ' +
+    'has-checked:border-accent has-checked:bg-selected ' +
+    'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
 
 export function OnboardingPage() {
     const { user } = useSession();
@@ -85,7 +85,9 @@ export function OnboardingPage() {
             <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <ApiErrorAlert error={createOrganization.error} />
                 <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-2 text-sm font-medium">What does your company do?</legend>
+                    <legend className="mb-2 text-body font-medium">
+                        What does your company do?
+                    </legend>
                     {TYPE_OPTIONS.map((option) => (
                         <label key={option.value} className={OPTION_CLASSES}>
                             <input
@@ -96,12 +98,12 @@ export function OnboardingPage() {
                                 onChange={() => setType(option.value)}
                                 className="sr-only"
                             />
-                            <span className="mt-0.5 text-primary">{option.icon}</span>
+                            <span className="mt-0.5 text-accent-ink">{option.icon}</span>
                             <span className="flex flex-col gap-0.5">
-                                <span className="text-sm font-medium text-fg">{option.title}</span>
-                                <span className="text-meta text-fg-muted">
-                                    {option.description}
+                                <span className="text-body font-medium text-ink-1">
+                                    {option.title}
                                 </span>
+                                <span className="text-meta text-ink-2">{option.description}</span>
                             </span>
                         </label>
                     ))}

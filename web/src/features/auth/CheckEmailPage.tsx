@@ -13,13 +13,13 @@ export function CheckEmailPage() {
     return (
         <AuthLayout title={title}>
             <div className="flex gap-3">
-                <MailCheck className="mt-0.5 size-5 shrink-0 text-primary" strokeWidth={1.75} />
-                <div className="flex flex-col gap-2 text-sm text-fg-muted">
+                <MailCheck className="mt-0.5 size-5 shrink-0 text-accent-ink" strokeWidth={1.75} />
+                <div className="flex flex-col gap-2 text-body text-ink-2">
                     <p>
                         {isUnverifiedLogin ? 'Sign-in needs a verified email. ' : ''}
                         We sent a verification link to{' '}
-                        <span className="font-medium break-all text-fg">{recipient}</span>. The link
-                        works once and expires in 24 hours.
+                        <span className="font-medium break-all text-ink-1">{recipient}</span>. The
+                        link works once and expires in 24 hours.
                     </p>
                     <p>
                         No email? Check spam, or{' '}
@@ -30,7 +30,7 @@ export function CheckEmailPage() {
                     </p>
                 </div>
             </div>
-            <Link to="/login" className={`text-sm ${LINK_CLASSES}`}>
+            <Link to="/login" className={`text-body ${LINK_CLASSES}`}>
                 Back to sign in
             </Link>
         </AuthLayout>

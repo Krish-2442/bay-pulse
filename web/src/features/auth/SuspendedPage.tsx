@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { LogOut, ShieldBan } from 'lucide-react';
+import { LogOut, OctagonPause } from 'lucide-react';
 import { Navigate } from 'react-router';
 
 import { Button } from '../../components/Button';
@@ -19,8 +19,8 @@ export function SuspendedPage() {
     return (
         <AuthLayout title="Organization suspended">
             <div className="flex gap-3">
-                <ShieldBan className="mt-0.5 size-5 shrink-0 text-danger-fg" strokeWidth={1.75} />
-                <p className="text-sm text-fg-muted">
+                <OctagonPause className="mt-0.5 size-5 shrink-0 text-ink-1" strokeWidth={1.75} />
+                <p className="text-body text-ink-2">
                     {organizationName} has been suspended by a BayPulse platform administrator, and
                     every active session was signed out. Contact your administrator to restore
                     access.
