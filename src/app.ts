@@ -10,10 +10,16 @@ import { createHealthRouter, type ReadinessProbe } from './http/health.js';
 import { createApiDocsRouter } from './http/openapi-document.js';
 import { requestId } from './http/request-id.js';
 import { createRequestLogger } from './http/request-logger.js';
+import {
+    BULL_BOARD_PATH,
+    bullBoardContentSecurityPolicy,
+    queueDashboard,
+} from './infra/queue/bull-board.js';
 import { createAppointmentsRouter } from './modules/appointments/appointments.routes.js';
 import { createFacilitiesRouter } from './modules/facilities/facilities.routes.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createOrgsRouter } from './modules/identity/orgs.routes.js';
+import { requireQueueSession } from './modules/identity/queue-session.js';
 import { createLedgerRouter } from './modules/ledger/ledger.routes.js';
 
 export interface AppDependencies {
@@ -38,6 +44,9 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
 
     app.use(createHealthRouter(readiness));
     app.use(createApiDocsRouter());
+
+    // The session check runs first: no part of the dashboard, not even its assets, loads without it.
+    app.use(BULL_BOARD_PATH, requireQueueSession, bullBoardContentSecurityPolicy, queueDashboard);
 
     app.use('/api/v1', createAuthRouter());
     app.use('/api/v1', createOrgsRouter());

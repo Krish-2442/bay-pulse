@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { pgPool, pingDatabase } from './infra/db/pg-pool.js';
 import { closeDatabase } from './infra/db/prisma-client.js';
 import { closeMailer, verifyMailer } from './infra/mail/mailer.js';
+import { closeQueues } from './infra/queue/queues.js';
 import { closeRedis, pingRedis, redis } from './infra/redis/redis-client.js';
 import { createLogger } from './shared/logger.js';
 
@@ -62,6 +63,8 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     await closeServer(server, DRAIN_TIMEOUT_MS);
     // In-flight requests have drained, so no send is still using a pooled SMTP connection.
     closeMailer();
+    // After the drain, so no request is still adding a job on the shared producer connection.
+    await closeQueues();
     await Promise.allSettled([closeDatabase(), closeRedis()]);
 
     logger.info('Shutdown complete');

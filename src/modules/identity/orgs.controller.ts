@@ -12,6 +12,11 @@ import type {
     UpdateOrganizationStatusBody,
 } from './identity.validation.js';
 import * as orgsService from './orgs.service.js';
+import {
+    createQueueSession,
+    QUEUE_SESSION_COOKIE,
+    QUEUE_SESSION_COOKIE_OPTIONS,
+} from './queue-session.js';
 
 type RemoveMemberInput = ValidatedInput<unknown, unknown, TeamMemberParams>;
 type ListOrganizationsInput = ValidatedInput<unknown, AdminOrganizationsQuery>;
@@ -73,4 +78,13 @@ export const updateOrganizationStatus = async (_req: Request, res: Response): Pr
     const organization = await orgsService.updateOrganizationStatus(params.id, body.status);
 
     res.status(200).json({ success: true, data: organization });
+};
+
+export const openQueueSession = async (_req: Request, res: Response): Promise<void> => {
+    const { userId } = getAuth(res);
+
+    const token = await createQueueSession(userId);
+
+    res.cookie(QUEUE_SESSION_COOKIE, token, QUEUE_SESSION_COOKIE_OPTIONS);
+    res.status(204).end();
 };

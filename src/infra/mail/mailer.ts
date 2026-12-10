@@ -172,17 +172,35 @@ const logDeliveryFailure = (error: unknown, template: MailTemplate): void => {
 };
 
 /**
- * Renders the template and hands it to the SMTP pool. Any delivery failure surfaces as a 503
+ * Hands an already rendered email to the SMTP pool and returns its Message-ID. Failures reject
+ * with the raw SMTP error, so the email worker can classify them and decide whether to retry.
+ */
+export const deliverEmail = async (
+    email: OutgoingEmail,
+    template: MailTemplate,
+): Promise<string> => {
+    try {
+        const info = await transport.sendMail(email);
+        const messageId = String(info.messageId);
+
+        logger.info({ template, messageId }, 'Email sent');
+        return messageId;
+    } catch (error) {
+        logDeliveryFailure(error, template);
+        throw error;
+    }
+};
+
+/**
+ * Renders the template and sends it inside the request. Any delivery failure surfaces as a 503
  * DEPENDENCY_UNAVAILABLE, never as the raw SMTP error, so clients see one stable contract.
  */
 export const sendMail = async (message: MailMessage): Promise<void> => {
     const email = composeEmail(message, env.MAIL_FROM);
 
     try {
-        const info = await transport.sendMail(email);
-        logger.info({ template: message.template, messageId: info.messageId }, 'Email sent');
-    } catch (error) {
-        logDeliveryFailure(error, message.template);
+        await deliverEmail(email, message.template);
+    } catch {
         throw new AppError(
             'DEPENDENCY_UNAVAILABLE',
             'Email could not be sent, try again shortly',
