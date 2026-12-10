@@ -9,7 +9,9 @@ import { pgPool, pingDatabase } from './infra/db/pg-pool.js';
 import { closeDatabase } from './infra/db/prisma-client.js';
 import { closeMailer, verifyMailer } from './infra/mail/mailer.js';
 import { closeQueues } from './infra/queue/queues.js';
+import { closeSubscriber, subscriber } from './infra/redis/pubsub.js';
 import { closeRedis, pingRedis, redis } from './infra/redis/redis-client.js';
+import { stopAcceptingStreams } from './modules/stream/stream.service.js';
 import { createLogger } from './shared/logger.js';
 
 const DRAIN_TIMEOUT_MS = 25_000;
@@ -21,9 +23,11 @@ let draining = false;
 pgPool.on('error', (error) => logger.warn({ err: error }, 'Idle PostgreSQL client error'));
 redis.on('error', (error) => logger.warn({ err: error }, 'Redis connection error'));
 redis.on('ready', () => logger.info('Redis connection ready'));
+subscriber.on('error', (error) => logger.warn({ err: error }, 'Redis subscriber connection error'));
 
 // A failed first attempt is already logged by the error listener and retried by ioredis.
 redis.connect().catch(() => undefined);
+subscriber.connect().catch(() => undefined);
 
 const app = createApp({
     logger,
@@ -60,12 +64,20 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     }, FORCED_EXIT_MS);
     forcedExit.unref();
 
-    await closeServer(server, DRAIN_TIMEOUT_MS);
+    // close() refuses new connections at once, but resolves only when every connection has ended.
+    const drained = closeServer(server, DRAIN_TIMEOUT_MS);
+
+    // An event stream never ends on its own: each one gets `retry: 3000` and is closed now, so the
+    // browser reconnects to a healthy instance instead of holding the drain for 25 s.
+    const endedStreams = stopAcceptingStreams();
+    logger.info({ endedStreams }, 'Live streams told to reconnect');
+
+    await drained;
     // In-flight requests have drained, so no send is still using a pooled SMTP connection.
     closeMailer();
     // After the drain, so no request is still adding a job on the shared producer connection.
     await closeQueues();
-    await Promise.allSettled([closeDatabase(), closeRedis()]);
+    await Promise.allSettled([closeDatabase(), closeRedis(), closeSubscriber()]);
 
     logger.info('Shutdown complete');
     process.exit(0);

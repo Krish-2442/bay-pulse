@@ -22,7 +22,8 @@ const FORCED_EXIT_MS = 30_000;
 const logger = createLogger('worker');
 let stopping = false;
 
-// Jobs that change appointments clear the availability and balance caches through this client.
+// Jobs that change appointments clear the availability and balance caches and PUBLISH live
+// events through this client; the worker never subscribes, so it needs no subscriber connection.
 redis.on('error', (error) => logger.warn({ err: error }, 'Redis connection error'));
 redis.connect().catch(() => undefined);
 

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { AppointmentStatus } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { getQueue } from '../../infra/queue/queues.js';
+import { announceAppointmentChange } from '../stream/stream-events.js';
 import {
     DETENTION_JOB,
     loadJobContext,
@@ -112,6 +113,8 @@ export const runDetentionAlert = async (data: DetentionJobData, jobId: string): 
         throw new Error('Detention alert ran before free time ended');
     }
 
+    // Best effort and full state: a retry of this job repeats the event harmlessly.
+    await announceAppointmentChange('detention.started', data.appointmentId);
     const queued = await queueDetentionEmails(context, clockStartedAt, jobId);
     return `queued ${queued} detention alerts`;
 };

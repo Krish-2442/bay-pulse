@@ -16,6 +16,7 @@ import { appointmentsPaths } from './openapi/appointments.openapi.js';
 import { facilitiesPaths } from './openapi/facilities.openapi.js';
 import { identityPaths } from './openapi/identity.openapi.js';
 import { ledgerPaths } from './openapi/ledger.openapi.js';
+import { streamPaths } from './openapi/stream.openapi.js';
 
 export const OPENAPI_JSON_PATH = '/api/openapi.json';
 export const API_DOCS_PATH = '/api/docs';
@@ -58,6 +59,7 @@ export const buildOpenApiDocument = () => {
             { name: 'Appointments', description: 'Booking, walk-ins, rescheduling and cancelling' },
             { name: 'Yard', description: 'Live Yard Board and gate-to-departure transitions' },
             { name: 'Ledger', description: 'Carrier balances and double-entry ledger lines' },
+            { name: 'Live updates', description: 'Single-use stream tickets and SSE streams' },
         ],
         components: {
             securitySchemes: {
@@ -65,7 +67,13 @@ export const buildOpenApiDocument = () => {
                 refreshCookie: { type: 'apiKey', in: 'cookie', name: 'rt' },
             },
         },
-        paths: { ...identityPaths, ...facilitiesPaths, ...appointmentsPaths, ...ledgerPaths },
+        paths: {
+            ...identityPaths,
+            ...facilitiesPaths,
+            ...appointmentsPaths,
+            ...ledgerPaths,
+            ...streamPaths,
+        },
     });
 };
 

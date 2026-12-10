@@ -6,7 +6,11 @@ import type { Logger } from 'pino';
 
 import { env } from './config/env.js';
 import { errorHandler, notFound } from './http/error-handler.js';
-import { createHealthRouter, type ReadinessProbe } from './http/health.js';
+import {
+    closeConnectionsWhileDraining,
+    createHealthRouter,
+    type ReadinessProbe,
+} from './http/health.js';
 import { createApiDocsRouter } from './http/openapi-document.js';
 import { requestId } from './http/request-id.js';
 import { createRequestLogger } from './http/request-logger.js';
@@ -21,6 +25,7 @@ import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createOrgsRouter } from './modules/identity/orgs.routes.js';
 import { requireQueueSession } from './modules/identity/queue-session.js';
 import { createLedgerRouter } from './modules/ledger/ledger.routes.js';
+import { createStreamRouter } from './modules/stream/stream.routes.js';
 
 export interface AppDependencies {
     logger: Logger;
@@ -35,6 +40,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
 
     app.use(requestId);
     app.use(createRequestLogger(logger));
+    app.use(closeConnectionsWhileDraining(readiness));
     app.use(helmet());
     app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
 
@@ -53,6 +59,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use('/api/v1', createFacilitiesRouter());
     app.use('/api/v1', createAppointmentsRouter());
     app.use('/api/v1', createLedgerRouter());
+    app.use('/api/v1', createStreamRouter());
 
     app.use(notFound);
     app.use(errorHandler);

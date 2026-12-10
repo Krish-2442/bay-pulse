@@ -18,6 +18,7 @@ import {
 } from '../billing/entitlements.service.js';
 import { assertTenantAccess } from '../identity/auth.middleware.js';
 import type { AccessClaims } from '../identity/token.service.js';
+import { announceAvailabilityReset } from '../stream/stream-events.js';
 import { invalidateAvailability } from './availability.service.js';
 import type {
     CreateDoorBody,
@@ -248,6 +249,7 @@ export const updateFacility = async (
 
     // The single-statement update has committed by now, so no request can re-cache old hours.
     await invalidateAvailability(facilityId);
+    await announceAvailabilityReset(facilityId);
 
     return toFacility(row);
 };
@@ -365,6 +367,7 @@ export const createDoor = async (
 
     // withTx has committed, so a cache refill now reads the new door.
     await invalidateAvailability(facilityId);
+    await announceAvailabilityReset(facilityId);
 
     return toDoor(row);
 };
@@ -399,6 +402,7 @@ export const updateDoor = async (
     });
 
     await invalidateAvailability(params.fid);
+    await announceAvailabilityReset(params.fid);
 
     return toDoor(row);
 };
