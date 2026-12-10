@@ -22,6 +22,7 @@ import { assertTenantAccess } from '../identity/auth.middleware.js';
 import type { AccessClaims } from '../identity/token.service.js';
 import { lateCancelFeeJournal, postJournal } from '../ledger/journals.js';
 import { invalidateBalance } from '../ledger/ledger.service.js';
+import { onBookingConfirmed, onCheckedIn, onLateCancelFee } from './appointment-jobs.js';
 import {
     assertAppointmentAccess,
     findAppointmentRow,
@@ -324,6 +325,7 @@ export const bookAppointment = async (
     });
 
     await invalidateStaleGrids(change);
+    await onBookingConfirmed(change.appointment.id);
 
     return change.appointment;
 };
@@ -392,6 +394,8 @@ export const createWalkIn = async (
     });
 
     await invalidateStaleGrids(change);
+    // A walk-in is checked in on arrival, so its free-time clock is already running.
+    await onCheckedIn(change.appointment.id);
 
     return change.appointment;
 };
@@ -489,6 +493,8 @@ export const rescheduleAppointment = async (
     });
 
     await invalidateStaleGrids(change);
+    // New start, new timer ids; the old timers find a different start when they fire and skip.
+    await onBookingConfirmed(change.appointment.id);
 
     return change.appointment;
 };
@@ -583,6 +589,7 @@ export const cancelAppointment = async (
     // After commit, like the grid: an earlier delete could let a reader re-cache the old sum.
     if (change.feePaise > 0) {
         await invalidateBalance(current.operatorOrgId, current.carrierOrgId);
+        await onLateCancelFee(appointmentId, change.feePaise);
     }
 
     return change.appointment;

@@ -21,6 +21,7 @@ import {
     type JournalLine,
 } from '../ledger/journals.js';
 import { invalidateBalance } from '../ledger/ledger.service.js';
+import { onCheckedIn, onDeparture } from './appointment-jobs.js';
 import { findAppointmentRow, toAppointment, type AppointmentRow } from './appointments.service.js';
 import type {
     Appointment,
@@ -204,7 +205,10 @@ export const checkIn = async (auth: AccessClaims, appointmentId: string): Promis
         return { value, state, gridChanged: false, moneyMoved: false };
     });
 
-    return afterCommit(outcome);
+    const appointment = await afterCommit(outcome);
+    await onCheckedIn(appointmentId);
+
+    return appointment;
 };
 
 /** Truck docked: CHECKED_IN to AT_DOOR. */
@@ -290,7 +294,10 @@ export const completeAppointment = async (
         return { value, state, gridChanged: true, moneyMoved };
     });
 
-    return afterCommit(outcome);
+    const departure = await afterCommit(outcome);
+    await onDeparture(appointmentId, departure, outcome.state.dbNow);
+
+    return departure;
 };
 
 /** Reassigns an open appointment to another active door of the same type and facility. */

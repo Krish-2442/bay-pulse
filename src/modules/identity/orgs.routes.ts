@@ -75,5 +75,14 @@ export const createOrgsRouter = (): Router => {
         orgsController.updateOrganizationStatus,
     );
 
+    // Trades the Bearer token for the httpOnly cookie that opens /admin/queues in a browser.
+    router.post(
+        '/admin/queue-session',
+        requireAuth,
+        rateLimitCaller,
+        platformAdmin,
+        orgsController.openQueueSession,
+    );
+
     return router;
 };
