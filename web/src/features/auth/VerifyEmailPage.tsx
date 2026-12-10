@@ -73,7 +73,7 @@ export function VerifyEmailPage() {
                 >
                     Register again with the same email to receive a fresh link.
                 </FormAlert>
-                <Link to="/register" className={`text-sm ${LINK_CLASSES}`}>
+                <Link to="/register" className={`text-body ${LINK_CLASSES}`}>
                     Get a new link
                 </Link>
             </AuthLayout>
@@ -83,8 +83,8 @@ export function VerifyEmailPage() {
     if (state.status === 'verifying') {
         return (
             <AuthLayout title="Verifying your email">
-                <p className="flex items-center gap-2 text-sm text-fg-muted">
-                    <LoaderCircle className="size-4 animate-spin" />
+                <p className="flex items-center gap-2 text-body text-ink-2">
+                    <LoaderCircle className="size-4 motion-safe:animate-spin" />
                     Confirming your link...
                 </p>
             </AuthLayout>
@@ -94,7 +94,7 @@ export function VerifyEmailPage() {
     return (
         <AuthLayout title="Email verified">
             <FormAlert tone="success" title="Your email address is confirmed." />
-            <Link to={continuePath} className={`text-sm ${LINK_CLASSES}`}>
+            <Link to={continuePath} className={`text-body ${LINK_CLASSES}`}>
                 {continueLabel}
             </Link>
         </AuthLayout>

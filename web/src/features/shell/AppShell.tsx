@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, LogOut, ShieldBan, Truck, Warehouse } from 'lucide-react';
+import { LayoutDashboard, LogOut, ShieldCheck, Truck, Warehouse } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 
 import { Badge } from '../../components/Badge';
@@ -11,10 +11,10 @@ import { fetchCurrentUser, signOut, useSession } from '../auth/sessionStore';
 import { ORGANIZATION_TYPE_LABELS, ROLE_LABELS } from './labels';
 
 function navLinkClasses({ isActive }: { isActive: boolean }): string {
-    const base = 'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium';
+    const base = 'flex h-9 items-center gap-2 rounded-md px-2.5 text-body font-medium';
     return isActive
-        ? `${base} bg-surface-2 text-fg`
-        : `${base} text-fg-muted hover:bg-surface-2 hover:text-fg`;
+        ? `${base} bg-active text-ink-1`
+        : `${base} text-ink-2 hover:bg-hover hover:text-ink-1`;
 }
 
 function WorkspaceIdentity({ user }: { user: CurrentUser }) {
@@ -24,9 +24,9 @@ function WorkspaceIdentity({ user }: { user: CurrentUser }) {
     if (organization === null) {
         return (
             <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-sm font-semibold">Platform administration</span>
+                <span className="truncate text-body font-semibold">Platform administration</span>
                 {roleLabel !== null && (
-                    <Badge tone="warning" icon={<ShieldBan className="size-3.5" />}>
+                    <Badge tone="info" icon={<ShieldCheck className="size-3.5" />}>
                         {roleLabel}
                     </Badge>
                 )}
@@ -38,11 +38,11 @@ function WorkspaceIdentity({ user }: { user: CurrentUser }) {
 
     return (
         <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-semibold">{organization.name}</span>
+            <span className="truncate text-body font-semibold">{organization.name}</span>
             <Badge tone="neutral" icon={<TypeIcon className="size-3.5" />}>
                 {ORGANIZATION_TYPE_LABELS[organization.type]}
             </Badge>
-            {roleLabel !== null && <Badge tone="active">{roleLabel}</Badge>}
+            {roleLabel !== null && <Badge tone="info">{roleLabel}</Badge>}
         </div>
     );
 }
@@ -69,9 +69,9 @@ export function AppShell() {
     }
 
     return (
-        <div className="flex min-h-dvh bg-canvas">
-            <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface md:flex">
-                <div className="flex h-14 items-center border-b border-border px-4">
+        <div className="flex min-h-dvh bg-canvas text-body">
+            <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface md:flex">
+                <div className="flex h-14 items-center border-b border-line px-4">
                     <BrandMark />
                 </div>
                 <nav aria-label="Main" className="flex flex-col gap-0.5 p-2">
@@ -82,13 +82,13 @@ export function AppShell() {
                 </nav>
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="flex h-14 items-center justify-between gap-4 border-b border-border bg-surface px-4 md:px-6">
+                <header className="flex h-14 items-center justify-between gap-4 border-b border-line bg-surface px-4 md:px-6">
                     <WorkspaceIdentity user={user} />
                     <div className="flex shrink-0 items-center gap-3">
                         <ThemeToggle />
-                        <div className="hidden flex-col items-end leading-tight lg:flex">
-                            <span className="text-sm font-medium">{user.displayName}</span>
-                            <span className="text-meta text-fg-subtle">{user.email}</span>
+                        <div className="hidden flex-col items-end lg:flex">
+                            <span className="text-body font-medium">{user.displayName}</span>
+                            <span className="text-meta text-ink-3">{user.email}</span>
                         </div>
                         <Button
                             variant="secondary"

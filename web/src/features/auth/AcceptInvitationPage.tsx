@@ -53,7 +53,7 @@ export function AcceptInvitationPage() {
                 <FormAlert tone="warning" title={membership}>
                     An admin there must remove you before you can join another organization.
                 </FormAlert>
-                <Link to="/" className={`text-sm ${LINK_CLASSES}`}>
+                <Link to="/" className={`text-body ${LINK_CLASSES}`}>
                     Go to BayPulse
                 </Link>
             </AuthLayout>

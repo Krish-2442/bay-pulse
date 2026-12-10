@@ -1,3 +1,4 @@
+import { CircleExclamationPoint } from 'lucide-react';
 import { useId } from 'react';
 import type { InputHTMLAttributes } from 'react';
 
@@ -11,25 +12,29 @@ export function TextField({ label, hint, error, className = '', ...inputProps }:
     const inputId = useId();
     const messageId = `${inputId}-message`;
     const message = error ?? hint;
-    const borderClass = error === undefined ? 'border-border-input' : 'border-danger-fg';
+    const borderClass =
+        error === undefined
+            ? 'border-line-input hover:border-line-input-hover'
+            : 'border-line-error';
+    const messageClass = error === undefined ? 'text-ink-3' : 'text-error';
 
     return (
         <div className={`flex flex-col gap-1.5 ${className}`}>
-            <label htmlFor={inputId} className="text-sm font-medium text-fg">
+            <label htmlFor={inputId} className="text-body font-medium text-ink-1">
                 {label}
             </label>
             <input
                 id={inputId}
                 aria-invalid={error !== undefined}
                 aria-describedby={message === undefined ? undefined : messageId}
-                className={`h-10 rounded-md border bg-surface px-3 text-base text-fg placeholder:text-fg-subtle ${borderClass}`}
+                className={`h-9 rounded-md border bg-input px-3 text-body text-ink-1 placeholder:text-placeholder disabled:cursor-not-allowed disabled:bg-disabled disabled:text-ink-disabled ${borderClass}`}
                 {...inputProps}
             />
             {message !== undefined && (
-                <p
-                    id={messageId}
-                    className={`text-meta ${error === undefined ? 'text-fg-subtle' : 'text-danger-fg'}`}
-                >
+                <p id={messageId} className={`flex gap-1 text-meta ${messageClass}`}>
+                    {error !== undefined && (
+                        <CircleExclamationPoint className="mt-0.5 size-3.5 shrink-0" />
+                    )}
                     {message}
                 </p>
             )}

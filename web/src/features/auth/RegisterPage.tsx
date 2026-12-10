@@ -7,7 +7,7 @@ import { Button } from '../../components/Button';
 import { ApiErrorAlert } from '../../components/FormAlert';
 import { TextField } from '../../components/TextField';
 import { api, fieldError } from '../../lib/apiClient';
-import { AuthLayout, LINK_CLASSES } from './AuthLayout';
+import { AuthLayout, FormDivider, LINK_CLASSES } from './AuthLayout';
 import { OAuthButtons } from './OAuthButtons';
 
 interface RegisterForm {
@@ -53,6 +53,7 @@ export function RegisterPage() {
             footer={footer}
         >
             <OAuthButtons />
+            <FormDivider label="or with email" />
             <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <ApiErrorAlert error={register.error} />
                 <TextField

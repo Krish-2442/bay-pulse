@@ -1,14 +1,8 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import {
-    applyThemePreference,
-    readThemePreference,
-    saveThemePreference,
-    watchSystemTheme,
-} from '../lib/theme';
-import type { ThemePreference } from '../lib/theme';
+import { useTheme } from '../theme/ThemeProvider';
+import type { ThemePreference } from '../theme/ThemeProvider';
 
 interface ThemeOption {
     value: ThemePreference;
@@ -23,33 +17,19 @@ const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 export function ThemeToggle() {
-    const [preference, setPreference] = useState<ThemePreference>(readThemePreference);
-
-    useEffect(() => {
-        if (preference !== 'system') {
-            return undefined;
-        }
-
-        // Follow live OS changes only while the user has chosen "system"
-        return watchSystemTheme(() => applyThemePreference('system'));
-    }, [preference]);
-
-    function choose(next: ThemePreference) {
-        saveThemePreference(next);
-        setPreference(next);
-    }
+    const { theme, setTheme } = useTheme();
 
     return (
         <div
             role="group"
             aria-label="Color theme"
-            className="inline-flex items-center rounded-md border border-border bg-surface p-0.5"
+            className="inline-flex items-center rounded-md border border-line bg-surface p-0.5"
         >
             {THEME_OPTIONS.map((option) => {
-                const isSelected = option.value === preference;
+                const isSelected = option.value === theme;
                 const stateClass = isSelected
-                    ? 'bg-surface-2 text-fg'
-                    : 'text-fg-subtle hover:text-fg';
+                    ? 'bg-active text-ink-1'
+                    : 'text-ink-3 hover:bg-hover hover:text-ink-1';
 
                 return (
                     <button
@@ -58,7 +38,7 @@ export function ThemeToggle() {
                         aria-label={option.label}
                         aria-pressed={isSelected}
                         title={option.label}
-                        onClick={() => choose(option.value)}
+                        onClick={() => setTheme(option.value)}
                         className={`inline-flex size-7 items-center justify-center rounded ${stateClass}`}
                     >
                         {option.icon}

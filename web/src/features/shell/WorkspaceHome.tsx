@@ -1,4 +1,4 @@
-import { CircleCheck, ShieldBan } from 'lucide-react';
+import { CircleCheck, OctagonPause } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Badge } from '../../components/Badge';
@@ -13,12 +13,12 @@ interface DetailRow {
 
 function DetailCard({ title, rows }: { title: string; rows: DetailRow[] }) {
     return (
-        <section className="rounded-lg border border-border bg-surface">
-            <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">{title}</h2>
-            <dl className="divide-y divide-border">
+        <section className="rounded-lg border border-line bg-surface shadow-sm">
+            <h2 className="border-b border-line px-4 py-3 text-title font-semibold">{title}</h2>
+            <dl className="divide-y divide-line">
                 {rows.map((row) => (
                     <div key={row.label} className="grid grid-cols-3 gap-4 px-4 py-2.5">
-                        <dt className="text-fg-muted">{row.label}</dt>
+                        <dt className="text-ink-2">{row.label}</dt>
                         <dd className="col-span-2 min-w-0 break-words">{row.value}</dd>
                     </div>
                 ))}
@@ -30,7 +30,7 @@ function DetailCard({ title, rows }: { title: string; rows: DetailRow[] }) {
 function OrganizationStatusBadge({ status }: { status: Organization['status'] }) {
     if (status === 'SUSPENDED') {
         return (
-            <Badge tone="danger" icon={<ShieldBan className="size-3.5" />}>
+            <Badge tone="danger" icon={<OctagonPause className="size-3.5" />}>
                 Suspended
             </Badge>
         );
@@ -87,10 +87,8 @@ export function WorkspaceHome() {
     return (
         <div className="mx-auto flex max-w-5xl flex-col gap-6">
             <div>
-                <h1 className="text-2xl font-semibold tracking-tight">
-                    Welcome, {user.displayName}
-                </h1>
-                {nextStep !== null && <p className="mt-1 text-fg-muted">{nextStep}</p>}
+                <h1 className="text-page font-semibold">Welcome, {user.displayName}</h1>
+                {nextStep !== null && <p className="mt-1 text-ink-2">{nextStep}</p>}
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
                 <DetailCard title="Your account" rows={accountRowsFor(user)} />
