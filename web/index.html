@@ -4,21 +4,40 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="description" content="BayPulse dock scheduling and yard operations" />
-        <link rel="icon" href="data:," />
+        <meta name="color-scheme" content="light dark" />
+        <!-- Initial browser-chrome colour = canvas token; ThemeProvider keeps it in sync afterwards -->
+        <meta name="theme-color" content="#F2F0EC" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#1A1816" media="(prefers-color-scheme: dark)" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <title>BayPulse</title>
+        <!-- Applies the stored theme and density before first paint; keys and rules match ThemeProvider.tsx -->
         <script>
-            // Runs before first paint, so a dark-mode user never sees a light flash
             (function () {
-                var stored = null;
+                var root = document.documentElement;
+                var theme = null;
+                var density = null;
+
                 try {
-                    stored = window.localStorage.getItem('theme');
+                    theme = localStorage.getItem('bp:theme');
+                    density = localStorage.getItem('bp:density');
                 } catch (error) {
-                    stored = null;
+                    // Blocked storage (private mode, browser policy) still follows the OS theme below
                 }
-                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                var isDark = stored === 'dark' || (stored !== 'light' && prefersDark);
-                document.documentElement.classList.toggle('dark', isDark);
-                document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+
+                var isDark =
+                    theme === 'dark' ||
+                    (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+                // Canvas token as sRGB hex, so the browser chrome matches the page before CSS loads
+                var chromeColor = isDark ? '#1A1816' : '#F2F0EC';
+                var metas = document.querySelectorAll('meta[name="theme-color"]');
+
+                root.classList.toggle('dark', isDark);
+                root.style.colorScheme = isDark ? 'dark' : 'light';
+                root.dataset.density = density === 'compact' ? 'compact' : 'comfortable';
+
+                for (var i = 0; i < metas.length; i++) {
+                    metas[i].setAttribute('content', chromeColor);
+                }
             })();
         </script>
     </head>

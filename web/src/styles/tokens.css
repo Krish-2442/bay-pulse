@@ -1,0 +1,668 @@
+/*
+ * BayPulse design tokens (Kraft Ledger), Tailwind CSS 4 CSS-first; the app's only stylesheet.
+ * Tier 1: OKLCH primitives on :root. Tier 2: semantic tokens on :root (light, also print) and
+ * .dark (screen only). Tier 3: @theme inline bridge (var() only; Tailwind's palette is wiped).
+ * Each hex comment is the measured 8-bit output of its OKLCH value: change the OKLCH value and
+ * re-measure contrast, never edit a hex by hand.
+ */
+
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+    /* Tier 1 - primitives. OKLCH is the source; hex is the measured 8-bit output.
+       stone = structural neutrals (C 0.005), umber = ink-weight neutrals (C 0.006).
+       Chromatic names read family-L-C: spruce-480-080 = oklch(0.480 0.080 188). */
+    /* stone */
+    --stone-997: oklch(0.997 0.003 80); /* #FFFEFC */
+    --stone-988: oklch(0.988 0.004 80); /* #FCFBF8 */
+    --stone-975: oklch(0.975 0.004 85); /* #F8F7F4 */
+    --stone-970: oklch(0.97 0.004 85); /* #F6F5F2 */
+    --stone-962: oklch(0.962 0.005 75); /* #F4F2EF */
+    --stone-960: oklch(0.96 0.005 75); /* #F4F1EE */
+    --stone-955: oklch(0.955 0.005 75); /* #F2F0EC */
+    --stone-950: oklch(0.95 0.005 75); /* #F0EEEB */
+    --stone-945: oklch(0.945 0.005 75); /* #EFECE9 */
+    --stone-938: oklch(0.938 0.005 75); /* #ECEAE7 */
+    --stone-930: oklch(0.93 0.005 75); /* #EAE7E4 */
+    --stone-915: oklch(0.915 0.005 75); /* #E5E2DF */
+    --stone-895: oklch(0.895 0.005 75); /* #DEDCD9 */
+    --stone-880: oklch(0.88 0.005 75); /* #D9D7D4 */
+    --stone-870: oklch(0.87 0.005 75); /* #D6D4D1 */
+    --stone-800: oklch(0.8 0.005 75); /* #C0BDBA */
+    --stone-740: oklch(0.74 0.005 75); /* #ADAAA7 */
+    --stone-690: oklch(0.69 0.005 75); /* #9D9B98 */
+    --stone-660: oklch(0.66 0.005 75); /* #94928F */
+    --stone-630: oklch(0.63 0.005 75); /* #8B8986 */
+    --stone-560: oklch(0.56 0.005 75); /* #767471 */
+    --stone-540: oklch(0.54 0.005 75); /* #706E6B */
+    --stone-520: oklch(0.52 0.005 75); /* #6B6866 */
+    --stone-480: oklch(0.48 0.005 75); /* #5F5D5A */
+    --stone-470: oklch(0.47 0.005 75); /* #5C5A58 */
+    --stone-400: oklch(0.4 0.005 75); /* #494745 */
+    --stone-370: oklch(0.37 0.005 75); /* #413F3D */
+    --stone-340: oklch(0.34 0.005 75); /* #393835 */
+    --stone-320: oklch(0.32 0.005 75); /* #343230 */
+    --stone-315: oklch(0.315 0.005 75); /* #33312F */
+    --stone-305: oklch(0.305 0.005 75); /* #312F2C */
+    --stone-295: oklch(0.295 0.005 75); /* #2E2C2A */
+    --stone-290: oklch(0.29 0.005 75); /* #2D2B29 */
+    --stone-275: oklch(0.275 0.005 75); /* #292725 */
+    --stone-270: oklch(0.27 0.005 75); /* #282624 */
+    --stone-255: oklch(0.255 0.005 75); /* #242220 */
+    --stone-245: oklch(0.245 0.005 75); /* #22201E */
+    --stone-225: oklch(0.225 0.005 75); /* #1D1B19 */
+    --stone-220: oklch(0.22 0.005 75); /* #1C1A18 */
+    --stone-210: oklch(0.21 0.005 75); /* #1A1816 */
+    --stone-205: oklch(0.205 0.005 75); /* #191715 */
+    --stone-195: oklch(0.195 0.005 75); /* #161512 */
+    --stone-185: oklch(0.185 0.005 75); /* #141210 */
+    /* umber */
+    --umber-965: oklch(0.965 0.006 85); /* #F5F3EF */
+    --umber-890: oklch(0.89 0.006 85); /* #DCDAD6 */
+    --umber-815: oklch(0.815 0.006 82); /* #C4C2BE */
+    --umber-800: oklch(0.8 0.006 80); /* #C0BDB9 */
+    --umber-680: oklch(0.68 0.006 80); /* #9A9894 */
+    --umber-545: oklch(0.545 0.006 65); /* #736F6C */
+    --umber-505: oklch(0.505 0.006 65); /* #676461 */
+    --umber-405: oklch(0.405 0.006 65); /* #4B4846 */
+    --umber-320: oklch(0.32 0.006 75); /* #35322F */
+    --umber-285: oklch(0.285 0.006 75); /* #2C2A27 */
+    --umber-255: oklch(0.255 0.006 65); /* #252220 */
+    --umber-230: oklch(0.23 0.006 75); /* #1F1D1A */
+    /* spruce */
+    --spruce-950-022: oklch(0.95 0.022 188); /* #DFF4F1 */
+    --spruce-945-025: oklch(0.945 0.025 188); /* #DBF3F0 */
+    --spruce-935-030: oklch(0.935 0.03 188); /* #D4F0ED */
+    --spruce-870-050: oklch(0.87 0.05 188); /* #B0DFDA */
+    --spruce-850-072: oklch(0.85 0.072 185); /* #97DED4 */
+    --spruce-770-085: oklch(0.77 0.085 185); /* #71C6BB */
+    --spruce-505-078: oklch(0.505 0.078 186); /* #20736B */
+    --spruce-500-087: oklch(0.5 0.087 188); /* #00736C */
+    --spruce-480-078: oklch(0.48 0.078 188); /* #146C66 */
+    --spruce-480-080: oklch(0.48 0.08 188); /* #0E6C66 */
+    --spruce-475-076: oklch(0.475 0.076 186); /* #186A63 */
+    --spruce-440-077: oklch(0.44 0.077 188); /* #00605A */
+    --spruce-420-065: oklch(0.42 0.065 188); /* #155854 */
+    --spruce-320-042: oklch(0.32 0.042 188); /* #153A37 */
+    --spruce-300-035: oklch(0.3 0.035 188); /* #173431 */
+    /* ice */
+    --ice-945-028: oklch(0.945 0.028 248); /* #DFEFFF */
+    --ice-875-064: oklch(0.875 0.064 250); /* #B7DAFF */
+    --ice-830-060: oklch(0.83 0.06 248); /* #A9CCED */
+    --ice-520-105: oklch(0.52 0.105 250); /* #346CA3 */
+    --ice-460-060: oklch(0.46 0.06 250); /* #3E5B79 */
+    --ice-295-040: oklch(0.295 0.04 252); /* #1E2E40 */
+    /* dusk */
+    --dusk-945-028: oklch(0.945 0.028 296); /* #EEE9FE */
+    --dusk-830-055: oklch(0.83 0.055 296); /* #CAC1E8 */
+    --dusk-785-120: oklch(0.785 0.12 296); /* #C0A9FD */
+    --dusk-470-080: oklch(0.47 0.08 296); /* #5F5183 */
+    --dusk-390-140: oklch(0.39 0.14 296); /* #4E2E86 */
+    --dusk-240-045: oklch(0.24 0.045 296); /* #211A32 */
+    /* leaf */
+    --leaf-945-042: oklch(0.945 0.042 145); /* #DCF5DC */
+    --leaf-840-100: oklch(0.84 0.1 152); /* #98DEAA */
+    --leaf-830-075: oklch(0.83 0.075 145); /* #A9D5AA */
+    --leaf-720-110: oklch(0.72 0.11 148); /* #73B87D */
+    --leaf-540-120: oklch(0.54 0.12 148); /* #348144 */
+    --leaf-485-112: oklch(0.485 0.112 148); /* #297038 */
+    --leaf-460-065: oklch(0.46 0.065 152); /* #3B6346 */
+    --leaf-290-040: oklch(0.29 0.04 152); /* #1B3121 */
+    /* ochre */
+    --ochre-950-048: oklch(0.95 0.048 82); /* #FFECCB */
+    --ochre-840-090: oklch(0.84 0.09 80); /* #EAC586 */
+    --ochre-825-105: oklch(0.825 0.105 78); /* #EBBD75 */
+    --ochre-800-120: oklch(0.8 0.12 72); /* #EDB161 */
+    --ochre-600-125: oklch(0.6 0.125 62); /* #B46D20 */
+    --ochre-530-105: oklch(0.53 0.105 68); /* #935F1A */
+    --ochre-485-075: oklch(0.485 0.075 72); /* #79582B */
+    --ochre-300-050: oklch(0.3 0.05 70); /* #3E290F */
+    /* brick */
+    --brick-950-025: oklch(0.95 0.025 25); /* #FFE9E6 */
+    --brick-795-100: oklch(0.795 0.1 25); /* #F6A39C */
+    --brick-720-140: oklch(0.72 0.14 27); /* #EF7F74 */
+    --brick-700-150: oklch(0.7 0.15 25); /* #ED756E */
+    --brick-640-130: oklch(0.64 0.13 25); /* #CF6963 */
+    --brick-580-150: oklch(0.58 0.15 27); /* #C35047 */
+    --brick-540-170: oklch(0.54 0.17 27); /* #BD3933 */
+    --brick-520-145: oklch(0.52 0.145 27); /* #AD3F38 */
+    --brick-520-175: oklch(0.52 0.175 27); /* #B82F2B */
+    --brick-500-165: oklch(0.5 0.165 27); /* #AE2E2A */
+    --brick-480-140: oklch(0.48 0.14 27); /* #9D352F */
+    --brick-470-150: oklch(0.47 0.15 27); /* #9E2D28 */
+    --brick-455-160: oklch(0.455 0.16 27); /* #9C211F */
+    --brick-290-055: oklch(0.29 0.055 25); /* #431F1D */
+}
+
+/* Tier 2 - semantic tokens, light (also used for print: the dark block below is screen-only) */
+:root {
+    color-scheme: light;
+    /* Surfaces */
+    --canvas: var(--stone-955);
+    --surface: var(--stone-988);
+    --elevated: var(--stone-997);
+    --sunken: var(--stone-938);
+    --bg-table-head: var(--stone-962);
+    --bg-input: var(--stone-997);
+    /* Ink */
+    --ink-1: var(--umber-255);
+    --ink-2: var(--umber-405);
+    --ink-3: var(--umber-505);
+    --text-placeholder: var(--umber-545);
+    --text-disabled: var(--stone-660);
+    /* Borders */
+    --border-subtle: var(--stone-895);
+    --border-strong: var(--stone-630);
+    --border-input: var(--stone-630);
+    --border-input-hover: var(--stone-520);
+    /* Interaction */
+    --bg-hover: var(--stone-962);
+    --bg-active: var(--stone-945);
+    --bg-selected: var(--spruce-935-030);
+    --bg-disabled: var(--stone-950);
+    /* Accent (spruce) */
+    --accent: var(--spruce-480-080);
+    --accent-hover: var(--spruce-440-077);
+    --on-accent: var(--stone-975);
+    --accent-ink: var(--spruce-480-078);
+    --accent-subtle: var(--spruce-945-025);
+    --focus: var(--spruce-500-087);
+    /* Destructive and validation */
+    --danger: var(--brick-500-165);
+    --danger-hover: var(--brick-455-160);
+    --on-danger: var(--stone-975);
+    --error-fg: var(--brick-470-150);
+    --error-bg: var(--brick-950-025);
+    --error-border: var(--brick-580-150);
+    /* Door type */
+    --cold-fg: var(--ice-520-105);
+    --cold-bg: var(--ice-945-028);
+    --cold-border: var(--ice-830-060);
+    /* Status */
+    --status-scheduled-fg: var(--umber-405);
+    --status-scheduled-bg: var(--stone-988);
+    --status-scheduled-border: var(--stone-740);
+    --status-at-gate-fg: var(--dusk-390-140);
+    --status-at-gate-bg: var(--dusk-945-028);
+    --status-at-gate-border: var(--dusk-830-055);
+    --status-at-dock-fg: var(--leaf-485-112);
+    --status-at-dock-bg: var(--leaf-945-042);
+    --status-at-dock-border: var(--leaf-830-075);
+    --status-delayed-fg: var(--ochre-530-105);
+    --status-delayed-bg: var(--ochre-950-048);
+    --status-delayed-border: var(--ochre-840-090);
+    --status-completed-fg: var(--umber-405);
+    --status-completed-bg: var(--stone-945);
+    --status-completed-border: var(--stone-870);
+    --status-cancelled-fg: var(--umber-505);
+    --status-cancelled-bg: var(--stone-988);
+    --status-cancelled-border: var(--stone-800);
+    --status-suspended-fg: var(--stone-970);
+    --status-suspended-bg: var(--umber-320);
+    --status-suspended-border: var(--umber-320);
+    /* Slot grid */
+    --slot-available-bg: var(--stone-997);
+    --slot-available-border: var(--stone-870);
+    --slot-booked-bg: var(--stone-938);
+    --slot-booked-border: var(--stone-630);
+    --slot-booked-mark: var(--umber-505);
+    --slot-blocked-bg: var(--stone-945);
+    --slot-blocked-hatch: var(--stone-880);
+    --slot-now: var(--brick-540-170);
+    /* Meters */
+    --meter-track: var(--stone-915);
+    --meter-ok: var(--leaf-540-120);
+    --meter-warn: var(--ochre-600-125);
+    --meter-critical: var(--brick-520-175);
+    /* Feedback and chrome */
+    --sse-wash: var(--spruce-950-022);
+    --skeleton-base: var(--stone-930);
+    --skeleton-shimmer: var(--stone-960);
+    --selection: var(--spruce-870-050);
+    --scrollbar: var(--stone-800);
+    --scrollbar-hover: var(--stone-690);
+
+    /* Elevation: warm-stone tinted, multi-stop */
+    --highlight-top: inset 0 0 0 0 transparent;
+    --elev-xs: 0 1px 1px oklch(0.3 0.02 70 / 0.06);
+    --elev-sm: 0 1px 2px oklch(0.3 0.02 70 / 0.08), 0 1px 1px oklch(0.3 0.02 70 / 0.04);
+    --elev-md: 0 4px 8px -2px oklch(0.3 0.02 70 / 0.1), 0 2px 4px -2px oklch(0.3 0.02 70 / 0.06);
+    --elev-lg: 0 12px 24px -6px oklch(0.3 0.02 70 / 0.14), 0 4px 8px -4px oklch(0.3 0.02 70 / 0.08);
+    --scrim: oklch(0.25 0.01 75 / 0.4);
+
+    /* Type weights (dark mode lowers these; see .dark) */
+    --fw-regular: 400;
+    --fw-medium: 500;
+    --fw-semibold: 600;
+    --fw-bold: 700;
+    --tracking-ui: 0em; /* applied only by text-label / text-meta / text-body */
+
+    /* Density */
+    --row-h: 2.5rem;
+    --cell-px: 0.75rem;
+    --table-stretch: 100%;
+
+    /* Motion */
+    --dur-settle: 2400ms;
+    --dur-settle-static: 6000ms;
+    --ease-settle: cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+
+[data-density='compact'] {
+    --row-h: 2rem;
+    --cell-px: 0.625rem;
+    --table-stretch: 94%; /* Plex wdth axis: ~6% narrower cells, same size */
+}
+
+/* Tier 2 - semantic tokens, dark. Screen only, so printed gate passes and invoices always use light tokens. */
+@media not print {
+    .dark {
+        color-scheme: dark;
+        /* Surfaces */
+        --canvas: var(--stone-210);
+        --surface: var(--stone-245);
+        --elevated: var(--umber-285);
+        --sunken: var(--stone-185);
+        --bg-table-head: var(--stone-225);
+        --bg-input: var(--stone-205);
+        /* Ink */
+        --ink-1: var(--umber-890);
+        --ink-2: var(--umber-815);
+        --ink-3: var(--stone-740);
+        --text-placeholder: var(--umber-680);
+        --text-disabled: var(--stone-540);
+        /* Borders */
+        --border-subtle: var(--stone-340);
+        --border-strong: var(--stone-560);
+        --border-input: var(--stone-560);
+        --border-input-hover: var(--stone-660);
+        /* Interaction */
+        --bg-hover: var(--stone-275);
+        --bg-active: var(--stone-305);
+        --bg-selected: var(--spruce-320-042);
+        --bg-disabled: var(--stone-270);
+        /* Accent (spruce) */
+        --accent: var(--spruce-475-076);
+        --accent-hover: var(--spruce-505-078);
+        --on-accent: var(--umber-965);
+        --accent-ink: var(--spruce-850-072);
+        --accent-subtle: var(--spruce-300-035);
+        --focus: var(--spruce-770-085);
+        /* Destructive and validation */
+        --danger: var(--brick-480-140);
+        --danger-hover: var(--brick-520-145);
+        --on-danger: var(--umber-965);
+        --error-fg: var(--brick-795-100);
+        --error-bg: var(--brick-290-055);
+        --error-border: var(--brick-640-130);
+        /* Door type */
+        --cold-fg: var(--ice-875-064);
+        --cold-bg: var(--ice-295-040);
+        --cold-border: var(--ice-460-060);
+        /* Status */
+        --status-scheduled-fg: var(--umber-815);
+        --status-scheduled-bg: var(--stone-245);
+        --status-scheduled-border: var(--stone-470);
+        --status-at-gate-fg: var(--dusk-785-120);
+        --status-at-gate-bg: var(--dusk-240-045);
+        --status-at-gate-border: var(--dusk-470-080);
+        --status-at-dock-fg: var(--leaf-840-100);
+        --status-at-dock-bg: var(--leaf-290-040);
+        --status-at-dock-border: var(--leaf-460-065);
+        --status-delayed-fg: var(--ochre-825-105);
+        --status-delayed-bg: var(--ochre-300-050);
+        --status-delayed-border: var(--ochre-485-075);
+        --status-completed-fg: var(--umber-815);
+        --status-completed-bg: var(--stone-295);
+        --status-completed-border: var(--stone-370);
+        --status-cancelled-fg: var(--stone-740);
+        --status-cancelled-bg: var(--stone-245);
+        --status-cancelled-border: var(--stone-400);
+        --status-suspended-fg: var(--umber-230);
+        --status-suspended-bg: var(--umber-800);
+        --status-suspended-border: var(--umber-800);
+        /* Slot grid */
+        --slot-available-bg: var(--stone-255);
+        --slot-available-border: var(--stone-370);
+        --slot-booked-bg: var(--stone-195);
+        --slot-booked-border: var(--stone-560);
+        --slot-booked-mark: var(--stone-740);
+        --slot-blocked-bg: var(--stone-220);
+        --slot-blocked-hatch: var(--stone-290);
+        --slot-now: var(--brick-720-140);
+        /* Meters */
+        --meter-track: var(--stone-320);
+        --meter-ok: var(--leaf-720-110);
+        --meter-warn: var(--ochre-800-120);
+        --meter-critical: var(--brick-700-150);
+        /* Feedback and chrome */
+        --sse-wash: var(--spruce-300-035);
+        --skeleton-base: var(--umber-285);
+        --skeleton-shimmer: var(--stone-315);
+        --selection: var(--spruce-420-065);
+        --scrollbar: var(--stone-400);
+        --scrollbar-hover: var(--stone-480);
+
+        /* Elevation: deep ambient shadow + 1px top-edge highlight (shadows alone vanish on dark) */
+        --highlight-top: inset 0 1px 0 0 oklch(0.98 0.006 85 / 0.06);
+        --elev-xs: var(--highlight-top), 0 1px 1px oklch(0 0 0 / 0.3);
+        --elev-sm: var(--highlight-top), 0 1px 2px oklch(0 0 0 / 0.4), 0 1px 1px oklch(0 0 0 / 0.2);
+        --elev-md:
+            var(--highlight-top), 0 6px 12px -2px oklch(0 0 0 / 0.45),
+            0 2px 4px -2px oklch(0 0 0 / 0.3);
+        --elev-lg:
+            var(--highlight-top), 0 16px 32px -8px oklch(0 0 0 / 0.55),
+            0 6px 12px -6px oklch(0 0 0 / 0.35);
+        --scrim: oklch(0.1 0.005 75 / 0.6);
+
+        /* Optical weight compensation: light-on-dark text reads heavier (irradiation) */
+        --fw-regular: 380;
+        --fw-medium: 480;
+        --fw-semibold: 580;
+        --fw-bold: 680;
+        --tracking-ui: 0.006em;
+    }
+}
+
+/* Tier 3 - Tailwind bridge. Only var() references, so .dark switches at runtime
+   and opacity modifiers (bg-accent/15) compile to color-mix(). */
+@theme inline {
+    --color-*: initial; /* wipes Tailwind's default palette: only the semantic colours below compile */
+    --color-canvas: var(--canvas);
+    --color-surface: var(--surface);
+    --color-elevated: var(--elevated);
+    --color-sunken: var(--sunken);
+    --color-table-head: var(--bg-table-head);
+    --color-input: var(--bg-input);
+    --color-hover: var(--bg-hover);
+    --color-active: var(--bg-active);
+    --color-selected: var(--bg-selected);
+    --color-disabled: var(--bg-disabled);
+    --color-ink-1: var(--ink-1);
+    --color-ink-2: var(--ink-2);
+    --color-ink-3: var(--ink-3);
+    --color-placeholder: var(--text-placeholder);
+    --color-ink-disabled: var(--text-disabled);
+    --color-line: var(--border-subtle);
+    --color-line-strong: var(--border-strong);
+    --color-line-input: var(--border-input);
+    --color-line-input-hover: var(--border-input-hover);
+    --color-line-error: var(--error-border);
+    --color-accent: var(--accent);
+    --color-accent-hover: var(--accent-hover);
+    --color-on-accent: var(--on-accent);
+    --color-accent-ink: var(--accent-ink);
+    --color-accent-subtle: var(--accent-subtle);
+    --color-focus: var(--focus);
+    --color-danger: var(--danger);
+    --color-danger-hover: var(--danger-hover);
+    --color-on-danger: var(--on-danger);
+    --color-error: var(--error-fg);
+    --color-error-subtle: var(--error-bg);
+    --color-cold: var(--cold-fg);
+    --color-cold-subtle: var(--cold-bg);
+    --color-cold-line: var(--cold-border);
+    --color-scheduled: var(--status-scheduled-fg);
+    --color-scheduled-subtle: var(--status-scheduled-bg);
+    --color-scheduled-line: var(--status-scheduled-border);
+    --color-at-gate: var(--status-at-gate-fg);
+    --color-at-gate-subtle: var(--status-at-gate-bg);
+    --color-at-gate-line: var(--status-at-gate-border);
+    --color-at-dock: var(--status-at-dock-fg);
+    --color-at-dock-subtle: var(--status-at-dock-bg);
+    --color-at-dock-line: var(--status-at-dock-border);
+    --color-delayed: var(--status-delayed-fg);
+    --color-delayed-subtle: var(--status-delayed-bg);
+    --color-delayed-line: var(--status-delayed-border);
+    --color-completed: var(--status-completed-fg);
+    --color-completed-subtle: var(--status-completed-bg);
+    --color-completed-line: var(--status-completed-border);
+    --color-cancelled: var(--status-cancelled-fg);
+    --color-cancelled-subtle: var(--status-cancelled-bg);
+    --color-cancelled-line: var(--status-cancelled-border);
+    --color-suspended: var(--status-suspended-fg);
+    --color-suspended-subtle: var(--status-suspended-bg);
+    --color-suspended-line: var(--status-suspended-border);
+    --color-slot-available: var(--slot-available-bg);
+    --color-slot-available-line: var(--slot-available-border);
+    --color-slot-selected: var(--accent);
+    --color-on-slot-selected: var(--on-accent);
+    --color-slot-booked: var(--slot-booked-bg);
+    --color-slot-booked-line: var(--slot-booked-border);
+    --color-slot-booked-mark: var(--slot-booked-mark);
+    --color-slot-blocked: var(--slot-blocked-bg);
+    --color-slot-blocked-hatch: var(--slot-blocked-hatch);
+    --color-slot-now: var(--slot-now);
+    --color-meter-track: var(--meter-track);
+    --color-meter-ok: var(--meter-ok);
+    --color-meter-warn: var(--meter-warn);
+    --color-meter-critical: var(--meter-critical);
+    --color-sse-wash: var(--sse-wash);
+    --color-skeleton: var(--skeleton-base);
+    --color-skeleton-shimmer: var(--skeleton-shimmer);
+    --color-scrim: var(--scrim);
+    --color-selection: var(--selection);
+    --color-scrollbar: var(--scrollbar);
+    --color-scrollbar-hover: var(--scrollbar-hover);
+
+    --font-sans: var(--font-ui);
+    --font-mono: var(--font-code);
+    --font-weight-normal: var(--fw-regular);
+    --font-weight-medium: var(--fw-medium);
+    --font-weight-semibold: var(--fw-semibold);
+    --font-weight-bold: var(--fw-bold);
+
+    /* Dark-mode +0.006em tracking reaches small UI text only; larger sizes stay fixed */
+    --text-label: 0.75rem;
+    --text-label--line-height: 1rem;
+    --text-label--letter-spacing: var(--tracking-ui);
+    --text-meta: 0.8125rem;
+    --text-meta--line-height: 1.125rem;
+    --text-meta--letter-spacing: var(--tracking-ui);
+    --text-body: 0.875rem;
+    --text-body--line-height: 1.25rem;
+    --text-body--letter-spacing: var(--tracking-ui);
+    --text-title: 1rem;
+    --text-title--line-height: 1.375rem;
+    --text-title--letter-spacing: 0em;
+    --text-page: 1.375rem;
+    --text-page--line-height: 1.75rem;
+    --text-page--letter-spacing: -0.01em;
+    --text-kpi: 1.75rem;
+    --text-kpi--line-height: 2rem;
+    --text-kpi--letter-spacing: 0em;
+
+    --spacing-row: var(--row-h);
+    --spacing-cell: var(--cell-px);
+
+    --shadow-xs: var(--elev-xs);
+    --shadow-sm: var(--elev-sm);
+    --shadow-md: var(--elev-md);
+    --shadow-lg: var(--elev-lg);
+    --inset-shadow-highlight: var(--highlight-top);
+}
+
+:root {
+    --font-ui: 'IBM Plex Sans Variable', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-code: 'Reddit Mono Variable', 'Reddit Mono', ui-monospace, 'SFMono-Regular', monospace;
+}
+
+/* SSE settle animates one registered percentage. The wash and the edge are inset box-shadows
+   driven by it, so a cell's own (opaque) background is never animated. */
+@property --sse-mix {
+    syntax: '<percentage>';
+    inherits: false;
+    initial-value: 0%;
+}
+@keyframes sse-settle {
+    from {
+        --sse-mix: 100%;
+    }
+    to {
+        --sse-mix: 0%;
+    }
+}
+@keyframes skeleton-sweep {
+    from {
+        background-position: 100% 0;
+    }
+    to {
+        background-position: -100% 0;
+    }
+}
+
+@layer base {
+    html {
+        background: var(--canvas);
+        color: var(--ink-1);
+        font-family: var(--font-ui);
+        font-weight: var(--fw-regular);
+        font-size-adjust: 0.516; /* = Plex Sans x-height: no-op for Plex, matches fallbacks during font swap */
+        font-synthesis-weight: none;
+    }
+    /* Grayscale smoothing only in dark: thins light-on-dark strokes; light mode keeps platform default */
+    .dark {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+    code,
+    kbd,
+    samp,
+    pre {
+        font-family: var(--font-code);
+    }
+    /* Identifiers keep fixed spacing: zeroing the variable beats any text-* utility on the element */
+    code,
+    kbd,
+    samp,
+    pre,
+    .font-mono {
+        --tracking-ui: 0em;
+        letter-spacing: 0em;
+    }
+    ::selection {
+        background: var(--selection);
+        color: var(--ink-1);
+    }
+    ::placeholder {
+        color: var(--text-placeholder);
+        opacity: 1;
+    }
+    /* Preflight resets buttons to the default cursor; base layer, so cursor utilities still win */
+    button:not(:disabled),
+    [role='button']:not([aria-disabled='true']) {
+        cursor: pointer;
+    }
+    /* Dual-layer focus: 2px focus ring separated by a 2px surface halo; outline survives forced-colors */
+    :where(:focus-visible) {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 2px var(--surface);
+    }
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--scrollbar) transparent;
+    }
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+        background: var(--scrollbar);
+        border-radius: 999px;
+        border: 3px solid transparent;
+        background-clip: content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--scrollbar-hover);
+    }
+    /* One-frame guard set by ThemeProvider: theme flips snap instead of animating row by row */
+    .theme-switching,
+    .theme-switching *,
+    .theme-switching *::before,
+    .theme-switching *::after {
+        transition: none !important;
+    }
+    @media print {
+        html {
+            background: var(--surface);
+            color-scheme: light !important;
+        }
+        * {
+            print-color-adjust: exact;
+            -webkit-print-color-adjust: exact;
+        }
+    }
+}
+
+/* Live SSE update on a table row: calm 2.4s settle, static 6s fallback under reduced motion.
+   JS removes the class after var(--dur-settle) or var(--dur-settle-static). Never reorder the row.
+   Cells keep their own background (sticky left-0 bg-surface stays opaque); a cell that needs its own
+   shadow during the update (sticky divider) declares it in --cell-shadow. */
+@utility sse-row {
+    & > * {
+        box-shadow:
+            inset 0 0 0 100vmax color-mix(in oklab, var(--sse-wash) var(--sse-mix), transparent),
+            var(--cell-shadow, 0 0 #0000);
+        animation: sse-settle var(--dur-settle) var(--ease-settle) both;
+    }
+    & > :first-child {
+        box-shadow:
+            inset 3px 0 0 color-mix(in oklab, var(--accent) var(--sse-mix), transparent),
+            inset 0 0 0 100vmax color-mix(in oklab, var(--sse-wash) var(--sse-mix), transparent),
+            var(--cell-shadow, 0 0 #0000);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        & > * {
+            animation: none;
+            --sse-mix: 100%;
+        }
+    }
+}
+/* Same wash + 3px edge on a single element (door chip, slot, card) */
+@utility sse-fresh {
+    box-shadow:
+        inset 3px 0 0 color-mix(in oklab, var(--accent) var(--sse-mix), transparent),
+        inset 0 0 0 100vmax color-mix(in oklab, var(--sse-wash) var(--sse-mix), transparent),
+        var(--cell-shadow, 0 0 #0000);
+    animation: sse-settle var(--dur-settle) var(--ease-settle) both;
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+        --sse-mix: 100%;
+    }
+}
+@utility skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--skeleton-base) 25%,
+        var(--skeleton-shimmer) 50%,
+        var(--skeleton-base) 75%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-sweep 1.6s linear infinite;
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+/* Closed / maintenance slot: low-contrast diagonal hatch (1.2:1 by design) */
+@utility slot-hatch {
+    background-color: var(--slot-blocked-bg);
+    background-image: repeating-linear-gradient(
+        135deg,
+        transparent 0 6px,
+        var(--slot-blocked-hatch) 6px 8px
+    );
+}
+/* Cold-chain marker: 3px inset edge in the cold hue (pairs with the Snowflake icon) */
+@utility edge-cold {
+    box-shadow: inset 3px 0 0 var(--cold-fg);
+}
+/* Compact density narrows table text through Plex's wdth axis instead of shrinking it */
+@utility table-stretch {
+    font-stretch: var(--table-stretch);
+}
