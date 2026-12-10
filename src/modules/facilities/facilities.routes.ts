@@ -8,6 +8,7 @@ import * as facilitiesController from './facilities.controller.js';
 import { resolveFacilityOperator } from './facilities.service.js';
 import {
     availabilityQuerySchema,
+    boardQuerySchema,
     createDoorBodySchema,
     createFacilityBodySchema,
     doorParamsSchema,
@@ -103,6 +104,14 @@ export const createFacilitiesRouter = (): Router => {
         scheduleViewer,
         validate({ params: facilityParamsSchema, query: availabilityQuerySchema }),
         facilitiesController.getAvailability,
+    );
+    router.get(
+        '/facilities/:fid/board',
+        requireAuth,
+        rateLimitCaller,
+        facilityStaff,
+        validate({ params: facilityParamsSchema, query: boardQuerySchema }),
+        facilitiesController.getYardBoard,
     );
 
     return router;

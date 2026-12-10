@@ -11,9 +11,13 @@ import type {
     CreateAppointmentBody,
     CreateWalkInBody,
     ListAppointmentsQuery,
+    MoveBody,
     RescheduleBody,
+    UpdatePalletsBody,
+    WaiveFeeBody,
 } from './appointments.validation.js';
 import * as bookingService from './booking.service.js';
+import * as yardService from './yard.service.js';
 
 type BookInput = ValidatedInput<CreateAppointmentBody, unknown, FacilityParams>;
 type WalkInInput = ValidatedInput<CreateWalkInBody, unknown, FacilityParams>;
@@ -21,6 +25,9 @@ type RescheduleInput = ValidatedInput<RescheduleBody, unknown, AppointmentParams
 type CancelInput = ValidatedInput<CancelBody, unknown, AppointmentParams>;
 type AppointmentInput = ValidatedInput<unknown, unknown, AppointmentParams>;
 type EventsInput = ValidatedInput<unknown, appointmentsService.PageQuery, AppointmentParams>;
+type MoveInput = ValidatedInput<MoveBody, unknown, AppointmentParams>;
+type PalletsInput = ValidatedInput<UpdatePalletsBody, unknown, AppointmentParams>;
+type WaiveFeeInput = ValidatedInput<WaiveFeeBody, unknown, AppointmentParams>;
 
 export const bookAppointment = async (_req: Request, res: Response): Promise<void> => {
     const { userId } = getAuth(res);
@@ -97,4 +104,58 @@ export const searchCarriers = async (_req: Request, res: Response): Promise<void
     const carriers = await appointmentsService.searchCarriers(query);
 
     res.status(200).json({ success: true, data: carriers });
+};
+
+export const checkIn = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { params } = res.locals.input as AppointmentInput;
+
+    const appointment = await yardService.checkIn(auth, params.id);
+
+    res.status(200).json({ success: true, data: appointment });
+};
+
+export const markAtDoor = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { params } = res.locals.input as AppointmentInput;
+
+    const appointment = await yardService.markAtDoor(auth, params.id);
+
+    res.status(200).json({ success: true, data: appointment });
+};
+
+export const completeAppointment = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { params } = res.locals.input as AppointmentInput;
+
+    const departure = await yardService.completeAppointment(auth, params.id);
+
+    res.status(200).json({ success: true, data: departure });
+};
+
+export const moveToDoor = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { body, params } = res.locals.input as MoveInput;
+
+    const appointment = await yardService.moveToDoor(auth, params.id, body);
+
+    res.status(200).json({ success: true, data: appointment });
+};
+
+export const updatePallets = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { body, params } = res.locals.input as PalletsInput;
+
+    const appointment = await yardService.updatePallets(auth, params.id, body);
+
+    res.status(200).json({ success: true, data: appointment });
+};
+
+export const waiveFee = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { body, params } = res.locals.input as WaiveFeeInput;
+
+    const appointment = await yardService.waiveFee(auth, params.id, body);
+
+    res.status(200).json({ success: true, data: appointment });
 };

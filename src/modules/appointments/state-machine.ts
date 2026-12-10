@@ -42,3 +42,17 @@ export const assertCanCancel = (status: AppointmentStatus, role: UserRole | null
         throw invalidState(status);
     }
 };
+
+/** Yard steps move one status forward along the lifecycle, never sideways or back. */
+export const assertTransition = (from: AppointmentStatus, to: AppointmentStatus): void => {
+    if (!canTransition(from, to)) {
+        throw invalidState(from);
+    }
+};
+
+/** Door moves and pallet corrections apply only until the truck has left or been written off. */
+export const assertOpen = (status: AppointmentStatus): void => {
+    if (NEXT_STATUSES[status].length === 0) {
+        throw invalidState(status);
+    }
+};

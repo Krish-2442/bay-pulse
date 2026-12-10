@@ -21,6 +21,7 @@ import { findOperatorOrgId } from '../facilities/facilities.service.js';
 import { assertTenantAccess } from '../identity/auth.middleware.js';
 import type { AccessClaims } from '../identity/token.service.js';
 import { lateCancelFeeJournal, postJournal } from '../ledger/journals.js';
+import { invalidateBalance } from '../ledger/ledger.service.js';
 import {
     assertAppointmentAccess,
     findAppointmentRow,
@@ -85,6 +86,11 @@ interface CancelState {
 interface BookingChange {
     appointment: Appointment;
     staleDates: string[];
+}
+
+/** A committed cancellation and the late-cancel fee it posted (0 when none). */
+interface CancelChange extends BookingChange {
+    feePaise: number;
 }
 
 const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
@@ -525,7 +531,7 @@ export const cancelAppointment = async (
     // Checked before the lock, so another tenant's request never holds this row.
     assertAppointmentAccess(auth, current, 'write');
 
-    const change = await withTx(async (tx, lock): Promise<BookingChange> => {
+    const change = await withTx(async (tx, lock): Promise<CancelChange> => {
         // A status change touches no facility or door row, so it locks only tier 4.
         await lock('appointments', [appointmentId]);
 
@@ -567,11 +573,17 @@ export const cancelAppointment = async (
         await postJournal(tx, event.id, lateCancelFeeJournal(feePaise));
 
         const appointment = await loadAppointment(tx, appointmentId);
+        const staleDates = [localDateOf(before.startsAt, before.timezone)];
 
-        return { appointment, staleDates: [localDateOf(before.startsAt, before.timezone)] };
+        return { appointment, staleDates, feePaise };
     });
 
     await invalidateStaleGrids(change);
+
+    // After commit, like the grid: an earlier delete could let a reader re-cache the old sum.
+    if (change.feePaise > 0) {
+        await invalidateBalance(current.operatorOrgId, current.carrierOrgId);
+    }
 
     return change.appointment;
 };

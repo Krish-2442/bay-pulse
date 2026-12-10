@@ -3,9 +3,11 @@ import type { Request, Response } from 'express';
 import type { ValidatedInput } from '../../http/validate.js';
 import { getAuth, getCallerEntitlements, getCallerOrgId } from '../identity/auth.middleware.js';
 import * as availabilityService from './availability.service.js';
+import * as boardService from './board.service.js';
 import * as facilitiesService from './facilities.service.js';
 import type {
     AvailabilityQuery,
+    BoardQuery,
     CreateDoorBody,
     CreateFacilityBody,
     DoorParams,
@@ -21,6 +23,7 @@ type FacilityInput = ValidatedInput<unknown, unknown, FacilityParams>;
 type CreateDoorInput = ValidatedInput<CreateDoorBody, unknown, FacilityParams>;
 type UpdateDoorInput = ValidatedInput<UpdateDoorBody, unknown, DoorParams>;
 type AvailabilityInput = ValidatedInput<unknown, AvailabilityQuery, FacilityParams>;
+type BoardInput = ValidatedInput<unknown, BoardQuery, FacilityParams>;
 
 export const listFacilities = async (_req: Request, res: Response): Promise<void> => {
     const { orgId } = getAuth(res);
@@ -93,4 +96,13 @@ export const getAvailability = async (_req: Request, res: Response): Promise<voi
     const availability = await availabilityService.getAvailability(auth, params.fid, query);
 
     res.status(200).json({ success: true, data: availability });
+};
+
+export const getYardBoard = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { params, query } = res.locals.input as BoardInput;
+
+    const board = await boardService.getYardBoard(auth, params.fid, query);
+
+    res.status(200).json({ success: true, data: board });
 };
