@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
+import { Redis } from 'ioredis';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
 
@@ -47,17 +48,45 @@ const applyMigrations = (connectionString: string): void => {
     }
 };
 
+/**
+ * Booking tests queue real BullMQ jobs that no worker consumes. Flushing the test keyspace each run
+ * keeps them from piling up against the shared 128 MB noeviction limit. Database 1 only: the
+ * development keyspace (database 0) is never touched.
+ */
+const flushTestRedis = async (redisUrl: string): Promise<void> => {
+    const url = new URL(redisUrl);
+
+    if (!LOCAL_HOSTS.has(url.hostname) || url.pathname !== '/1') {
+        throw new Error(`Refusing to flush ${url.host}${url.pathname}: not local database 1`);
+    }
+
+    const client = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
+
+    try {
+        await client.connect();
+        await client.flushdb();
+    } catch (error) {
+        throw new Error('Cannot reach the test Redis; start it with: docker compose up -d', {
+            cause: error,
+        });
+    } finally {
+        client.disconnect();
+    }
+};
+
 // Every run starts from an empty schema, so the suite also proves the migrations apply from zero.
 const setup = async (project: TestProject): Promise<void> => {
     const migrateUrl = project.config.env?.MIGRATE_DATABASE_URL;
+    const redisUrl = project.config.env?.REDIS_URL;
 
-    if (migrateUrl === undefined) {
-        throw new Error('MIGRATE_DATABASE_URL is not configured for the db test project');
+    if (migrateUrl === undefined || redisUrl === undefined) {
+        throw new Error('MIGRATE_DATABASE_URL and REDIS_URL must be set for the db test project');
     }
 
     assertDisposable(new URL(migrateUrl));
     await resetSchema(migrateUrl);
     applyMigrations(migrateUrl);
+    await flushTestRedis(redisUrl);
 };
 
 export default setup;

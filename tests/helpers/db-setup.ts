@@ -1,6 +1,7 @@
 import { afterAll, beforeEach } from 'vitest';
 
 import { closeDatabase } from '../../src/infra/db/prisma-client.js';
+import { closeQueues } from '../../src/infra/queue/queues.js';
 import { redis } from '../../src/infra/redis/redis-client.js';
 import { ownerPool } from './db-fixtures.js';
 
@@ -24,6 +25,8 @@ beforeEach(async () => {
     }
 });
 
+// Booking and yard routes queue jobs after commit, which opens the shared producer connection.
 afterAll(async () => {
+    await closeQueues();
     await Promise.all([closeDatabase(), ownerPool.end()]);
 });
