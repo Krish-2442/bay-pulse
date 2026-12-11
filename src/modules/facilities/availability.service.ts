@@ -92,6 +92,20 @@ const assertCanView = (auth: AccessClaims, schedule: FacilitySchedule): void => 
     assertTenantAccess(auth, [schedule.operatorOrgId], 'read');
 };
 
+/** The grid's visibility rule on its own, for the live availability stream ticket. */
+export const assertAvailabilityAccess = async (
+    auth: AccessClaims,
+    facilityId: string,
+): Promise<void> => {
+    const schedule = await loadSchedule(facilityId);
+
+    if (schedule === null) {
+        throw notFound();
+    }
+
+    assertCanView(auth, schedule);
+};
+
 /** Free plan: only the oldest facility and its first 4 active doors (id order) take bookings. */
 const loadBookableDoorIds = async (
     schedule: FacilitySchedule,

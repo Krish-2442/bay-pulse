@@ -765,6 +765,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/api/v1/stream/ticket': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade the Bearer token for a single-use, 30-second stream ticket
+         * @description yard: OPERATOR_ADMIN and GATE_CLERK of the facility, PLATFORM_ADMIN. availability: the same plus CARRIER_DISPATCHER. org: any organization member. Request a new ticket for every connection; a ticket opens exactly one stream.
+         */
+        post: operations['createStreamTicket'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/stream/facilities/{fid}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Yard Board events for one facility (server-sent events)
+         * @description Load `GET /api/v1/facilities/{fid}/board` after the `ready` event.
+         */
+        get: operations['streamYard'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/stream/availability/{fid}': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Availability changes for one facility (server-sent events)
+         * @description Reload the named grid on each `availability.changed` event.
+         */
+        get: operations['streamAvailability'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/stream/org': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events for the ticket holder's own organization (server-sent events)
+         * @description Carriers receive every change to their own appointments here.
+         */
+        get: operations['streamOrganization'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -990,6 +1070,32 @@ export interface components {
         WaiveFeeRequest: {
             reason: string;
         };
+        /** @description yard: Live Yard Board · availability: slot grid · org: own organization */
+        StreamTicketRequest:
+            | {
+                  /** @constant */
+                  channel: 'yard';
+                  /**
+                   * Format: uuid
+                   * @description UUIDv7 identifier (time-ordered)
+                   * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+                   */
+                  facilityId: string;
+              }
+            | {
+                  /** @constant */
+                  channel: 'availability';
+                  /**
+                   * Format: uuid
+                   * @description UUIDv7 identifier (time-ordered)
+                   * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+                   */
+                  facilityId: string;
+              }
+            | {
+                  /** @constant */
+                  channel: 'org';
+              };
         RegistrationAccepted: {
             /** @description Where the verification link was sent */
             email: string;
@@ -1575,6 +1681,107 @@ export interface components {
             /** @enum {string} */
             direction: 'DEBIT' | 'CREDIT';
             amountPaise: number;
+        };
+        StreamTicket: {
+            /**
+             * @description Single use; pass it as `?ticket=` to the matching stream route
+             * @example kQ3x9vZr8mT1aB7cD2eF4gH6jK8lM0nP5qR3sT1uV9w
+             */
+            ticket: string;
+            /**
+             * @description Seconds until an unused ticket expires
+             * @example 30
+             */
+            expiresIn: number;
+        };
+        /** @description The JSON in each frame `data:` line. The frame `event:` line repeats `type`, so a browser can listen per type with EventSource.addEventListener. */
+        StreamEvent:
+            | components['schemas']['AppointmentChangeEvent']
+            | components['schemas']['AvailabilityChangedEvent']
+            | components['schemas']['StreamReadyEvent'];
+        AppointmentChangeEvent: {
+            /** @enum {string} */
+            type:
+                | 'appointment.created'
+                | 'appointment.status_changed'
+                | 'appointment.rescheduled'
+                | 'appointment.door_changed'
+                | 'appointment.pallets_updated'
+                | 'detention.started';
+            appointment: components['schemas']['LiveAppointment'];
+        };
+        /** @description Full current state, so a repeat is harmless */
+        LiveAppointment: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            facilityId: string;
+            facilityName: string;
+            timezone: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            dockDoorId: string;
+            doorCode: string;
+            /** @enum {string} */
+            doorType: 'DRY' | 'REEFER';
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            carrierOrgId: string;
+            carrierName: string;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            endsAt: string;
+            palletCount: number;
+            loadReference: string;
+            /** @enum {string} */
+            status: 'CONFIRMED' | 'CHECKED_IN' | 'AT_DOOR' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+            isWalkIn: boolean;
+            checkedInAt: string | null;
+            /** @description Clock start + free minutes; null before check-in */
+            detentionStartsAt: string | null;
+        };
+        /** @description Reload this grid; null date and doorType mean every grid of the facility */
+        AvailabilityChangedEvent: {
+            /** @constant */
+            type: 'availability.changed';
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            facilityId: string;
+            date: string | null;
+            doorType: ('DRY' | 'REEFER') | null;
+        };
+        /** @description First frame, sent once the server is subscribed: load the snapshot now */
+        StreamReadyEvent: {
+            /** @constant */
+            type: 'ready';
+            /** @example yard:019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d */
+            channel: string;
         };
     };
     responses: {
@@ -3345,6 +3552,200 @@ export interface operations {
             404: components['responses']['NotFound'];
             429: components['responses']['RateLimited'];
             503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    createStreamTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['StreamTicketRequest'];
+            };
+        };
+        responses: {
+            /** @description Ticket issued */
+            201: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['StreamTicket'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    streamYard: {
+        parameters: {
+            query: {
+                ticket: string;
+            };
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Appointment and detention events. Starts with a `ready` event, sends `: keep-alive` every 25 s, and ends with `retry: 3000` when the server shuts down. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'text/event-stream': components['schemas']['StreamEvent'];
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            /** @description The ticket is unknown, expired or already used (`UNAUTHENTICATED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description The ticket was issued for a different stream (`FORBIDDEN`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description Redis is unreachable or the server is shutting down; get a new ticket and retry (`DEPENDENCY_UNAVAILABLE`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+        };
+    };
+    streamAvailability: {
+        parameters: {
+            query: {
+                ticket: string;
+            };
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                fid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grid change notices. Starts with a `ready` event, sends `: keep-alive` every 25 s, and ends with `retry: 3000` when the server shuts down. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'text/event-stream': components['schemas']['StreamEvent'];
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            /** @description The ticket is unknown, expired or already used (`UNAUTHENTICATED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description The ticket was issued for a different stream (`FORBIDDEN`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description Redis is unreachable or the server is shutting down; get a new ticket and retry (`DEPENDENCY_UNAVAILABLE`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+        };
+    };
+    streamOrganization: {
+        parameters: {
+            query: {
+                ticket: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organization events. Starts with a `ready` event, sends `: keep-alive` every 25 s, and ends with `retry: 3000` when the server shuts down. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'text/event-stream': components['schemas']['StreamEvent'];
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            /** @description The ticket is unknown, expired or already used (`UNAUTHENTICATED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description The ticket was issued for a different stream (`FORBIDDEN`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description Redis is unreachable or the server is shutting down; get a new ticket and retry (`DEPENDENCY_UNAVAILABLE`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
         };
     };
 }

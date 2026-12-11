@@ -21,6 +21,8 @@ import {
     type JournalLine,
 } from '../ledger/journals.js';
 import { invalidateBalance } from '../ledger/ledger.service.js';
+import { announceAppointmentChange, announceAvailabilityDays } from '../stream/stream-events.js';
+import type { AppointmentChangeType } from '../stream/stream.validation.js';
 import { onCheckedIn, onDeparture } from './appointment-jobs.js';
 import { findAppointmentRow, toAppointment, type AppointmentRow } from './appointments.service.js';
 import type {
@@ -54,12 +56,13 @@ interface YardState {
     dbNow: Date;
 }
 
-/** A committed yard step, plus which caches it made stale. */
+/** A committed yard step, which caches it made stale, and the live event it announces. */
 interface YardOutcome<T> {
     value: T;
     state: YardState;
     gridChanged: boolean;
     moneyMoved: boolean;
+    change: AppointmentChangeType | null;
 }
 
 const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
@@ -171,17 +174,25 @@ const loadAppointment = async (tx: Tx, appointmentId: string): Promise<Appointme
 };
 
 // Post-commit only, in the locked order: cache deletes come first, so no reader can re-cache
-// the state from before the commit.
-const afterCommit = async <T>(outcome: YardOutcome<T>): Promise<T> => {
+// the state from before the commit, then live events, so a client refetching on one reads fresh.
+const afterCommit = async <T>(appointmentId: string, outcome: YardOutcome<T>): Promise<T> => {
     const { state } = outcome;
+    const date = localDateOf(state.startsAt, state.timezone);
 
     if (outcome.gridChanged) {
-        const date = localDateOf(state.startsAt, state.timezone);
         await invalidateAvailabilityDays(state.facilityId, [date], state.doorType);
     }
 
     if (outcome.moneyMoved) {
         await invalidateBalance(state.operatorOrgId, state.carrierOrgId);
+    }
+
+    if (outcome.gridChanged) {
+        await announceAvailabilityDays(state.facilityId, [date], state.doorType);
+    }
+
+    if (outcome.change !== null) {
+        await announceAppointmentChange(outcome.change, appointmentId);
     }
 
     return outcome.value;
@@ -202,10 +213,11 @@ export const checkIn = async (auth: AccessClaims, appointmentId: string): Promis
         await recordEvent(tx, appointmentId, AppointmentEventType.CHECKED_IN, auth.userId);
 
         const value = await loadAppointment(tx, appointmentId);
-        return { value, state, gridChanged: false, moneyMoved: false };
+        const change = 'appointment.status_changed';
+        return { value, state, gridChanged: false, moneyMoved: false, change };
     });
 
-    const appointment = await afterCommit(outcome);
+    const appointment = await afterCommit(appointmentId, outcome);
     await onCheckedIn(appointmentId);
 
     return appointment;
@@ -228,10 +240,11 @@ export const markAtDoor = async (
         await recordEvent(tx, appointmentId, AppointmentEventType.AT_DOOR, auth.userId);
 
         const value = await loadAppointment(tx, appointmentId);
-        return { value, state, gridChanged: false, moneyMoved: false };
+        const change = 'appointment.status_changed';
+        return { value, state, gridChanged: false, moneyMoved: false, change };
     });
 
-    return afterCommit(outcome);
+    return afterCommit(appointmentId, outcome);
 };
 
 /**
@@ -290,11 +303,13 @@ export const completeAppointment = async (
         };
         const moneyMoved = charges.lumperPaise + charges.detentionPaise > 0;
 
+        const change = 'appointment.status_changed';
+
         // A truck leaving early frees the rest of its slot, so the cached grid is stale too.
-        return { value, state, gridChanged: true, moneyMoved };
+        return { value, state, gridChanged: true, moneyMoved, change };
     });
 
-    const departure = await afterCommit(outcome);
+    const departure = await afterCommit(appointmentId, outcome);
     await onDeparture(appointmentId, departure, outcome.state.dbNow);
 
     return departure;
@@ -360,10 +375,11 @@ export const moveToDoor = async (
         });
 
         const value = await loadAppointment(tx, appointmentId);
-        return { value, state, gridChanged: true, moneyMoved: false };
+        const change = 'appointment.door_changed';
+        return { value, state, gridChanged: true, moneyMoved: false, change };
     });
 
-    return afterCommit(outcome);
+    return afterCommit(appointmentId, outcome);
 };
 
 /** Corrects the pallet count before departure; lumper charges use the final count. */
@@ -378,7 +394,9 @@ export const updatePallets = async (
         const state = await lockYardState(tx, lock, appointmentId);
         assertOpen(state.status);
 
-        if (state.palletCount !== body.palletCount) {
+        const changed = state.palletCount !== body.palletCount;
+
+        if (changed) {
             await tx.appointment.updateMany({
                 where: { id: appointmentId, status: state.status },
                 data: { palletCount: body.palletCount },
@@ -393,10 +411,11 @@ export const updatePallets = async (
         }
 
         const value = await loadAppointment(tx, appointmentId);
-        return { value, state, gridChanged: false, moneyMoved: false };
+        const change = changed ? 'appointment.pallets_updated' : null;
+        return { value, state, gridChanged: false, moneyMoved: false, change };
     });
 
-    return afterCommit(outcome);
+    return afterCommit(appointmentId, outcome);
 };
 
 /**
@@ -410,7 +429,7 @@ export const markNoShow = async (appointmentId: string): Promise<boolean> => {
         const isDue = isPastGracePeriod(state.startsAt, state.dbNow, state.graceMinutes);
 
         if (state.status !== AppointmentStatus.CONFIRMED || !isDue) {
-            return { value: false, state, gridChanged: false, moneyMoved: false };
+            return { value: false, state, gridChanged: false, moneyMoved: false, change: null };
         }
 
         await moveStatus(tx, appointmentId, state.status, AppointmentStatus.NO_SHOW);
@@ -421,10 +440,16 @@ export const markNoShow = async (appointmentId: string): Promise<boolean> => {
         });
         await postJournal(tx, eventId, noShowFeeJournal(state.noShowFeePaise));
 
-        return { value: true, state, gridChanged: true, moneyMoved: state.noShowFeePaise > 0 };
+        return {
+            value: true,
+            state,
+            gridChanged: true,
+            moneyMoved: state.noShowFeePaise > 0,
+            change: 'appointment.status_changed',
+        };
     });
 
-    return afterCommit(outcome);
+    return afterCommit(appointmentId, outcome);
 };
 
 /** The fee lines posted on the appointment's NO_SHOW or carrier CANCELLED event. */
@@ -486,9 +511,10 @@ export const waiveFee = async (
         );
         await postJournal(tx, eventId, reversalOf(feeLines));
 
+        // A waiver moves money only; the board and the carrier's list show nothing different.
         const value = await loadAppointment(tx, appointmentId);
-        return { value, state, gridChanged: false, moneyMoved: true };
+        return { value, state, gridChanged: false, moneyMoved: true, change: null };
     });
 
-    return afterCommit(outcome);
+    return afterCommit(appointmentId, outcome);
 };

@@ -22,6 +22,8 @@ import { assertTenantAccess } from '../identity/auth.middleware.js';
 import type { AccessClaims } from '../identity/token.service.js';
 import { lateCancelFeeJournal, postJournal } from '../ledger/journals.js';
 import { invalidateBalance } from '../ledger/ledger.service.js';
+import { announceAppointmentChange, announceAvailabilityDays } from '../stream/stream-events.js';
+import type { AppointmentChangeType } from '../stream/stream.validation.js';
 import { onBookingConfirmed, onCheckedIn, onLateCancelFee } from './appointment-jobs.js';
 import {
     assertAppointmentAccess,
@@ -281,6 +283,17 @@ const invalidateStaleGrids = async (change: BookingChange): Promise<void> => {
     await invalidateAvailabilityDays(facilityId, change.staleDates, doorType);
 };
 
+// After every cache delete (rule 5.4): a client that refetches on this event reads fresh rows.
+const announceBookingChange = async (
+    change: BookingChange,
+    type: AppointmentChangeType,
+): Promise<void> => {
+    const { id, facilityId, doorType } = change.appointment;
+
+    await announceAvailabilityDays(facilityId, change.staleDates, doorType);
+    await announceAppointmentChange(type, id);
+};
+
 /** A carrier books the first free door of a type; the slot must come from the facility grid. */
 export const bookAppointment = async (
     actorUserId: string,
@@ -325,6 +338,7 @@ export const bookAppointment = async (
     });
 
     await invalidateStaleGrids(change);
+    await announceBookingChange(change, 'appointment.created');
     await onBookingConfirmed(change.appointment.id);
 
     return change.appointment;
@@ -394,6 +408,7 @@ export const createWalkIn = async (
     });
 
     await invalidateStaleGrids(change);
+    await announceBookingChange(change, 'appointment.created');
     // A walk-in is checked in on arrival, so its free-time clock is already running.
     await onCheckedIn(change.appointment.id);
 
@@ -493,6 +508,7 @@ export const rescheduleAppointment = async (
     });
 
     await invalidateStaleGrids(change);
+    await announceBookingChange(change, 'appointment.rescheduled');
     // New start, new timer ids; the old timers find a different start when they fire and skip.
     await onBookingConfirmed(change.appointment.id);
 
@@ -589,6 +605,11 @@ export const cancelAppointment = async (
     // After commit, like the grid: an earlier delete could let a reader re-cache the old sum.
     if (change.feePaise > 0) {
         await invalidateBalance(current.operatorOrgId, current.carrierOrgId);
+    }
+
+    await announceBookingChange(change, 'appointment.status_changed');
+
+    if (change.feePaise > 0) {
         await onLateCancelFee(appointmentId, change.feePaise);
     }
 

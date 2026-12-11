@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 
 import { sendError } from './error-handler.js';
 
@@ -28,6 +28,20 @@ const runChecks = async (checks: Record<string, DependencyCheck>) => {
     );
 
     return Object.fromEntries(results);
+};
+
+/**
+ * While draining, every response asks the client to drop its keep-alive connection, so the next
+ * request opens a new one that the load balancer sends to a healthy instance.
+ */
+export const closeConnectionsWhileDraining = (readiness: ReadinessProbe) => {
+    return (_req: Request, res: Response, next: NextFunction): void => {
+        if (readiness.isDraining()) {
+            res.setHeader('Connection', 'close');
+        }
+
+        next();
+    };
 };
 
 export const createHealthRouter = (readiness: ReadinessProbe): Router => {

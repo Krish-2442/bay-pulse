@@ -87,9 +87,18 @@ describe('GET /api/openapi.json', () => {
         expect(response.body.servers).toEqual([{ url: '/', description: 'This server' }]);
         expect(new Set(operationIds).size).toBe(operationIds.length);
         expect(operationIds).toEqual(
-            expect.arrayContaining(['register', 'login', 'bookAppointment', 'listLedgerEntries']),
+            expect.arrayContaining([
+                'register',
+                'login',
+                'bookAppointment',
+                'listLedgerEntries',
+                'createStreamTicket',
+                'streamYard',
+                'streamAvailability',
+                'streamOrganization',
+            ]),
         );
-        expect(operationIds).toHaveLength(41);
+        expect(operationIds).toHaveLength(45);
     });
 
     it('resolves every $ref and declares every path template parameter', async () => {
