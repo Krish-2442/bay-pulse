@@ -13,14 +13,14 @@ interface FormAlertProps {
 }
 
 const TONE_CLASSES: Record<AlertTone, string> = {
-    info: 'border-line bg-accent-subtle text-ink-1',
+    info: 'border-line bg-sunken text-ink-1',
     success: 'border-at-dock-line bg-at-dock-subtle text-at-dock',
     warning: 'border-delayed-line bg-delayed-subtle text-delayed',
     danger: 'border-line-error bg-error-subtle text-error',
 };
 
 const TONE_ICONS: Record<AlertTone, ReactNode> = {
-    info: <Info className="mt-0.5 size-4 shrink-0" />,
+    info: <Info className="mt-0.5 size-4 shrink-0 text-accent-ink" />,
     success: <CircleCheck className="mt-0.5 size-4 shrink-0" />,
     warning: <TriangleExclamationPoint className="mt-0.5 size-4 shrink-0" />,
     danger: <CircleExclamationPoint className="mt-0.5 size-4 shrink-0" />,

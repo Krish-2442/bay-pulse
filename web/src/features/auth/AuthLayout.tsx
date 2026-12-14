@@ -18,7 +18,7 @@ export function AuthLayout({ title, description, children, footer }: AuthLayoutP
                 <ThemeToggle />
             </header>
             <main className="flex flex-1 justify-center px-4 pt-6 pb-16 sm:pt-14">
-                <div className="w-full max-w-sm">
+                <div className="w-full max-w-[420px]">
                     <div className="rounded-lg border border-line bg-surface p-6 shadow-sm">
                         <h1 className="text-page font-semibold">{title}</h1>
                         {description !== undefined && (

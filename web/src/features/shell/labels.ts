@@ -15,7 +15,7 @@ export const ORGANIZATION_TYPE_LABELS: Record<Organization['type'], string> = {
 export const ROLE_NEXT_STEPS: Record<UserRole, string> = {
     OPERATOR_ADMIN:
         'Next: add your facility and dock doors, then share its booking code with your carriers.',
-    GATE_CLERK: 'Your facility yard board and gate actions will appear here.',
+    GATE_CLERK: 'Open the Live Yard Board to follow every door and the yard queue in real time.',
     CARRIER_DISPATCHER:
         'Next: look up a facility by its booking code and book your first dock appointment.',
     PLATFORM_ADMIN: 'Review every organization on BayPulse and suspend or reactivate access.',

@@ -59,6 +59,7 @@ export function RegisterPage() {
                 <TextField
                     label="Full name"
                     autoComplete="name"
+                    placeholder="Your full name"
                     value={displayName}
                     onChange={(event) => setDisplayName(event.target.value)}
                     error={fieldError(register.error, 'displayName')}
@@ -67,6 +68,7 @@ export function RegisterPage() {
                     label="Work email"
                     type="email"
                     autoComplete="email"
+                    placeholder="you@company.com"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     error={fieldError(register.error, 'email')}
@@ -75,6 +77,7 @@ export function RegisterPage() {
                     label="Password"
                     type="password"
                     autoComplete="new-password"
+                    placeholder="At least 12 characters"
                     hint="12 to 128 characters."
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}

@@ -17,8 +17,8 @@ function DetailCard({ title, rows }: { title: string; rows: DetailRow[] }) {
             <h2 className="border-b border-line px-4 py-3 text-title font-semibold">{title}</h2>
             <dl className="divide-y divide-line">
                 {rows.map((row) => (
-                    <div key={row.label} className="grid grid-cols-3 gap-4 px-4 py-2.5">
-                        <dt className="text-ink-2">{row.label}</dt>
+                    <div key={row.label} className="grid grid-cols-3 gap-4 px-4 py-3">
+                        <dt className="text-ink-3">{row.label}</dt>
                         <dd className="col-span-2 min-w-0 break-words">{row.value}</dd>
                     </div>
                 ))}
@@ -90,7 +90,7 @@ export function WorkspaceHome() {
                 <h1 className="text-page font-semibold">Welcome, {user.displayName}</h1>
                 {nextStep !== null && <p className="mt-1 text-ink-2">{nextStep}</p>}
             </div>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid items-start gap-4 lg:grid-cols-2">
                 <DetailCard title="Your account" rows={accountRowsFor(user)} />
                 <DetailCard title="Organization" rows={organizationRowsFor(user.organization)} />
             </div>

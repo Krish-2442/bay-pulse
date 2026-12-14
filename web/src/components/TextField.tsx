@@ -14,7 +14,7 @@ export function TextField({ label, hint, error, className = '', ...inputProps }:
     const message = error ?? hint;
     const borderClass =
         error === undefined
-            ? 'border-line-input hover:border-line-input-hover'
+            ? 'border-line-input hover:border-line-input-hover focus-visible:border-focus'
             : 'border-line-error';
     const messageClass = error === undefined ? 'text-ink-3' : 'text-error';
 

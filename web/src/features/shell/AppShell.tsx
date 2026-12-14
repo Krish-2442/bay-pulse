@@ -1,12 +1,21 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, LogOut, ShieldCheck, Truck, Warehouse } from 'lucide-react';
+import {
+    CalendarClock,
+    LayoutDashboard,
+    LogOut,
+    ShieldCheck,
+    Truck,
+    Warehouse,
+} from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 
 import { Badge } from '../../components/Badge';
 import { BrandMark } from '../../components/BrandMark';
 import { Button } from '../../components/Button';
+import { DensityToggle } from '../../components/DensityToggle';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import type { CurrentUser } from '../../lib/apiClient';
+import { canViewYardBoard } from '../auth/RouteGuards';
 import { fetchCurrentUser, signOut, useSession } from '../auth/sessionStore';
 import { ORGANIZATION_TYPE_LABELS, ROLE_LABELS } from './labels';
 
@@ -79,12 +88,21 @@ export function AppShell() {
                         <LayoutDashboard className="size-4" strokeWidth={1.75} />
                         Overview
                     </NavLink>
+                    {canViewYardBoard(user) && (
+                        <NavLink to="/yard-board" className={navLinkClasses}>
+                            <CalendarClock className="size-4" strokeWidth={1.75} />
+                            Live Yard Board
+                        </NavLink>
+                    )}
                 </nav>
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="flex h-14 items-center justify-between gap-4 border-b border-line bg-surface px-4 md:px-6">
+                <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-line bg-surface px-4 md:px-6">
                     <WorkspaceIdentity user={user} />
                     <div className="flex shrink-0 items-center gap-3">
+                        <div className="hidden sm:block">
+                            <DensityToggle />
+                        </div>
                         <ThemeToggle />
                         <div className="hidden flex-col items-end lg:flex">
                             <span className="text-body font-medium">{user.displayName}</span>

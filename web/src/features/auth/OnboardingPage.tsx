@@ -111,6 +111,7 @@ export function OnboardingPage() {
                 <TextField
                     label={nameLabel}
                     autoComplete="organization"
+                    placeholder="Enter company name"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     error={fieldError(createOrganization.error, 'name')}

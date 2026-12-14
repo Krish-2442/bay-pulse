@@ -5,13 +5,19 @@ import { CheckEmailPage } from './features/auth/CheckEmailPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { OnboardingPage } from './features/auth/OnboardingPage';
 import { RegisterPage } from './features/auth/RegisterPage';
-import { GuestOnlyRoute, OnboardingRoute, WorkspaceRoute } from './features/auth/RouteGuards';
+import {
+    FacilityStaffRoute,
+    GuestOnlyRoute,
+    OnboardingRoute,
+    WorkspaceRoute,
+} from './features/auth/RouteGuards';
 import { SessionGate } from './features/auth/SessionGate';
 import { SuspendedPage } from './features/auth/SuspendedPage';
 import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
 import { AppShell } from './features/shell/AppShell';
 import { RouteErrorPage } from './features/shell/RouteErrorPage';
 import { WorkspaceHome } from './features/shell/WorkspaceHome';
+import { YardBoardPage } from './features/yard-board/YardBoardPage';
 
 export const router = createBrowserRouter([
     {
@@ -39,7 +45,13 @@ export const router = createBrowserRouter([
                 children: [
                     {
                         element: <AppShell />,
-                        children: [{ index: true, element: <WorkspaceHome /> }],
+                        children: [
+                            { index: true, element: <WorkspaceHome /> },
+                            {
+                                element: <FacilityStaffRoute />,
+                                children: [{ path: 'yard-board', element: <YardBoardPage /> }],
+                            },
+                        ],
                     },
                 ],
             },
