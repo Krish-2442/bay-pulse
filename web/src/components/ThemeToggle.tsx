@@ -39,7 +39,7 @@ export function ThemeToggle() {
                         aria-pressed={isSelected}
                         title={option.label}
                         onClick={() => setTheme(option.value)}
-                        className={`inline-flex size-7 items-center justify-center rounded ${stateClass}`}
+                        className={`inline-flex size-7 items-center justify-center rounded-sm ${stateClass}`}
                     >
                         {option.icon}
                     </button>

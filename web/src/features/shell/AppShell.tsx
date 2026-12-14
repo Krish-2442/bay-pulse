@@ -82,7 +82,7 @@ export function AppShell() {
                 </nav>
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="flex h-14 items-center justify-between gap-4 border-b border-line bg-surface px-4 md:px-6">
+                <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-line bg-surface px-4 md:px-6">
                     <WorkspaceIdentity user={user} />
                     <div className="flex shrink-0 items-center gap-3">
                         <ThemeToggle />

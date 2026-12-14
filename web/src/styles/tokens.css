@@ -31,15 +31,16 @@
     --stone-880: oklch(0.88 0.005 75); /* #D9D7D4 */
     --stone-870: oklch(0.87 0.005 75); /* #D6D4D1 */
     --stone-800: oklch(0.8 0.005 75); /* #C0BDBA */
+    --stone-760: oklch(0.76 0.005 75); /* #B3B1AE */
     --stone-740: oklch(0.74 0.005 75); /* #ADAAA7 */
     --stone-690: oklch(0.69 0.005 75); /* #9D9B98 */
     --stone-660: oklch(0.66 0.005 75); /* #94928F */
     --stone-630: oklch(0.63 0.005 75); /* #8B8986 */
     --stone-560: oklch(0.56 0.005 75); /* #767471 */
     --stone-540: oklch(0.54 0.005 75); /* #706E6B */
-    --stone-520: oklch(0.52 0.005 75); /* #6B6866 */
     --stone-480: oklch(0.48 0.005 75); /* #5F5D5A */
     --stone-470: oklch(0.47 0.005 75); /* #5C5A58 */
+    --stone-430: oklch(0.43 0.005 75); /* #514F4D */
     --stone-400: oklch(0.4 0.005 75); /* #494745 */
     --stone-370: oklch(0.37 0.005 75); /* #413F3D */
     --stone-340: oklch(0.34 0.005 75); /* #393835 */
@@ -77,7 +78,7 @@
     --spruce-935-030: oklch(0.935 0.03 188); /* #D4F0ED */
     --spruce-870-050: oklch(0.87 0.05 188); /* #B0DFDA */
     --spruce-850-072: oklch(0.85 0.072 185); /* #97DED4 */
-    --spruce-770-085: oklch(0.77 0.085 185); /* #71C6BB */
+    --spruce-660-080: oklch(0.66 0.08 185); /* #53A299 */
     --spruce-505-078: oklch(0.505 0.078 186); /* #20736B */
     --spruce-500-087: oklch(0.5 0.087 188); /* #00736C */
     --spruce-480-078: oklch(0.48 0.078 188); /* #146C66 */
@@ -155,8 +156,9 @@
     /* Borders */
     --border-subtle: var(--stone-895);
     --border-strong: var(--stone-630);
-    --border-input: var(--stone-630);
-    --border-input-hover: var(--stone-520);
+    /* Calm resting input edge; hover reaches 3.46:1 and focus 5.68:1 */
+    --border-input: var(--stone-760);
+    --border-input-hover: var(--stone-630);
     /* Interaction */
     --bg-hover: var(--stone-962);
     --bg-active: var(--stone-945);
@@ -232,7 +234,7 @@
     --elev-lg: 0 12px 24px -6px oklch(0.3 0.02 70 / 0.14), 0 4px 8px -4px oklch(0.3 0.02 70 / 0.08);
     --scrim: oklch(0.25 0.01 75 / 0.4);
 
-    /* Type weights (dark mode lowers these; see .dark) */
+    /* Type weights: native in light; .dark lifts regular/medium to offset grayscale smoothing */
     --fw-regular: 400;
     --fw-medium: 500;
     --fw-semibold: 600;
@@ -276,8 +278,8 @@
         /* Borders */
         --border-subtle: var(--stone-340);
         --border-strong: var(--stone-560);
-        --border-input: var(--stone-560);
-        --border-input-hover: var(--stone-660);
+        --border-input: var(--stone-430);
+        --border-input-hover: var(--stone-540);
         /* Interaction */
         --bg-hover: var(--stone-275);
         --bg-active: var(--stone-305);
@@ -289,7 +291,7 @@
         --on-accent: var(--umber-965);
         --accent-ink: var(--spruce-850-072);
         --accent-subtle: var(--spruce-300-035);
-        --focus: var(--spruce-770-085);
+        --focus: var(--spruce-660-080); /* calm spruce, 5.41:1 on surface */
         /* Destructive and validation */
         --danger: var(--brick-480-140);
         --danger-hover: var(--brick-520-145);
@@ -357,12 +359,11 @@
             0 6px 12px -6px oklch(0 0 0 / 0.35);
         --scrim: oklch(0.1 0.005 75 / 0.6);
 
-        /* Optical weight compensation: light-on-dark text reads heavier (irradiation) */
-        --fw-regular: 380;
-        --fw-medium: 480;
-        --fw-semibold: 580;
-        --fw-bold: 680;
-        --tracking-ui: 0.006em;
+        /* Grayscale smoothing thins Plex by ~15% on Retina; the wght axis restores light-mode body */
+        --fw-regular: 430;
+        --fw-medium: 520;
+        --fw-semibold: 600;
+        --fw-bold: 700;
     }
 }
 
@@ -454,7 +455,6 @@
     --font-weight-semibold: var(--fw-semibold);
     --font-weight-bold: var(--fw-bold);
 
-    /* Dark-mode +0.006em tracking reaches small UI text only; larger sizes stay fixed */
     --text-label: 0.75rem;
     --text-label--line-height: 1rem;
     --text-label--letter-spacing: var(--tracking-ui);
@@ -555,11 +555,45 @@
     [role='button']:not([aria-disabled='true']) {
         cursor: pointer;
     }
-    /* Dual-layer focus: 2px focus ring separated by a 2px surface halo; outline survives forced-colors */
-    :where(:focus-visible) {
+    /* Dual-layer focus for buttons, links, tabs, checkboxes and radios: 2px ring + 2px surface halo */
+    :where(:focus-visible):not(
+        input:not(
+            [type='checkbox'],
+            [type='radio'],
+            [type='range'],
+            [type='file'],
+            [type='button'],
+            [type='submit'],
+            [type='reset']
+        ),
+        textarea,
+        select
+    ) {
         outline: 2px solid var(--focus);
         outline-offset: 2px;
         box-shadow: 0 0 0 2px var(--surface);
+    }
+    /* Text entry focuses in place (border via focus-visible:border-focus + tinted ring); the
+       transparent outline still paints in forced-colors mode */
+    input:not(
+            [type='checkbox'],
+            [type='radio'],
+            [type='range'],
+            [type='file'],
+            [type='button'],
+            [type='submit'],
+            [type='reset']
+        ):focus-visible,
+    textarea:focus-visible,
+    select:focus-visible {
+        outline: 2px solid transparent;
+        outline-offset: 0;
+        box-shadow: 0 0 0 2px color-mix(in oklab, var(--focus) 22%, transparent);
+    }
+    input[aria-invalid='true']:focus-visible,
+    textarea[aria-invalid='true']:focus-visible,
+    select[aria-invalid='true']:focus-visible {
+        box-shadow: 0 0 0 2px color-mix(in oklab, var(--error-border) 22%, transparent);
     }
     * {
         scrollbar-width: thin;

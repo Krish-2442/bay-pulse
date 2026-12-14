@@ -38,7 +38,7 @@ export function OAuthButtons() {
                     key={option.provider}
                     href={oauthStartPath(option.provider)}
                     onClick={() => rememberOAuthAttempt(option.provider)}
-                    className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3.5 text-body font-medium text-ink-1 transition-colors duration-150 ease-out hover:bg-hover"
+                    className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-line-input bg-surface px-3.5 text-body font-medium text-ink-1 transition-colors duration-150 ease-out hover:border-line-input-hover hover:bg-hover"
                 >
                     {option.icon}
                     {option.label}

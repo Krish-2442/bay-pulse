@@ -68,6 +68,7 @@ export function LoginPage() {
                     label="Email"
                     type="email"
                     autoComplete="email"
+                    placeholder="you@company.com"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     error={fieldError(login.error, 'email')}
@@ -76,6 +77,7 @@ export function LoginPage() {
                     label="Password"
                     type="password"
                     autoComplete="current-password"
+                    placeholder="Enter your password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     error={fieldError(login.error, 'password')}
