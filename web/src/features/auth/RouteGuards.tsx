@@ -1,7 +1,15 @@
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
 
+import type { CurrentUser, UserRole } from '../../lib/apiClient';
 import { loginPathWithNext, safeNextPath } from './navigation';
 import { needsOnboarding, useSession } from './sessionStore';
+
+// Mirrors the board API's facility-staff check; platform admins get read-only access
+const YARD_BOARD_ROLES: readonly UserRole[] = ['OPERATOR_ADMIN', 'GATE_CLERK', 'PLATFORM_ADMIN'];
+
+export function canViewYardBoard(user: CurrentUser): boolean {
+    return user.role !== null && YARD_BOARD_ROLES.includes(user.role);
+}
 
 // Login, register and check-email: a signed-in user is sent on, honoring ?next=
 export function GuestOnlyRoute() {
@@ -54,6 +62,17 @@ export function WorkspaceRoute() {
 
     if (needsOnboarding(session.user)) {
         return <Navigate to="/onboarding" replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Yard screens: carriers are sent back to the overview (the API answers them 403 anyway)
+export function FacilityStaffRoute() {
+    const { user } = useSession();
+
+    if (user === null || !canViewYardBoard(user)) {
+        return <Navigate to="/" replace />;
     }
 
     return <Outlet />;
