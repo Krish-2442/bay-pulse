@@ -11,6 +11,16 @@ export function canViewYardBoard(user: CurrentUser): boolean {
     return user.role !== null && YARD_BOARD_ROLES.includes(user.role);
 }
 
+// Check-in, door moves, pallets and walk-ins: gate work; platform admins only read
+export function canRunYardActions(user: CurrentUser): boolean {
+    return user.role === 'OPERATOR_ADMIN' || user.role === 'GATE_CLERK';
+}
+
+// Cancelling, waiving fees and editing facilities or doors: the API allows only operator admins
+export function isOperatorAdmin(user: CurrentUser): boolean {
+    return user.role === 'OPERATOR_ADMIN';
+}
+
 // Login, register and check-email: a signed-in user is sent on, honoring ?next=
 export function GuestOnlyRoute() {
     const session = useSession();

@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
     CalendarClock,
+    ClipboardList,
     LayoutDashboard,
     LogOut,
+    Settings,
     ShieldCheck,
     Truck,
     Warehouse,
@@ -89,10 +91,20 @@ export function AppShell() {
                         Overview
                     </NavLink>
                     {canViewYardBoard(user) && (
-                        <NavLink to="/yard-board" className={navLinkClasses}>
-                            <CalendarClock className="size-4" strokeWidth={1.75} />
-                            Live Yard Board
-                        </NavLink>
+                        <>
+                            <NavLink to="/yard-board" className={navLinkClasses}>
+                                <CalendarClock className="size-4" strokeWidth={1.75} />
+                                Live Yard Board
+                            </NavLink>
+                            <NavLink to="/appointments" className={navLinkClasses}>
+                                <ClipboardList className="size-4" strokeWidth={1.75} />
+                                Appointments
+                            </NavLink>
+                            <NavLink to="/settings/facilities" className={navLinkClasses}>
+                                <Settings className="size-4" strokeWidth={1.75} />
+                                Facility settings
+                            </NavLink>
+                        </>
                     )}
                 </nav>
             </aside>
