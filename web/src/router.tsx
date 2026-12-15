@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router';
 
+import { AppointmentsPage } from './features/appointments/AppointmentsPage';
 import { AcceptInvitationPage } from './features/auth/AcceptInvitationPage';
 import { CheckEmailPage } from './features/auth/CheckEmailPage';
 import { LoginPage } from './features/auth/LoginPage';
@@ -14,6 +15,7 @@ import {
 import { SessionGate } from './features/auth/SessionGate';
 import { SuspendedPage } from './features/auth/SuspendedPage';
 import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
+import { FacilitySettingsPage } from './features/settings/FacilitySettingsPage';
 import { AppShell } from './features/shell/AppShell';
 import { RouteErrorPage } from './features/shell/RouteErrorPage';
 import { WorkspaceHome } from './features/shell/WorkspaceHome';
@@ -49,7 +51,14 @@ export const router = createBrowserRouter([
                             { index: true, element: <WorkspaceHome /> },
                             {
                                 element: <FacilityStaffRoute />,
-                                children: [{ path: 'yard-board', element: <YardBoardPage /> }],
+                                children: [
+                                    { path: 'yard-board', element: <YardBoardPage /> },
+                                    { path: 'appointments', element: <AppointmentsPage /> },
+                                    {
+                                        path: 'settings/facilities',
+                                        element: <FacilitySettingsPage />,
+                                    },
+                                ],
                             },
                         ],
                     },

@@ -4,6 +4,7 @@
 const clockFormatters = new Map<string, Intl.DateTimeFormat>();
 const partFormatters = new Map<string, Intl.DateTimeFormat>();
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
 
 export const MINUTES_PER_DAY = 24 * 60;
 
@@ -49,6 +50,27 @@ function dateFormatter(timeZone: string): Intl.DateTimeFormat {
     }
 
     return formatter;
+}
+
+function dayFormatter(timeZone: string): Intl.DateTimeFormat {
+    let formatter = dayFormatters.get(timeZone);
+
+    if (formatter === undefined) {
+        formatter = new Intl.DateTimeFormat('en-IN', {
+            timeZone,
+            weekday: 'short',
+            day: '2-digit',
+            month: 'short',
+        });
+        dayFormatters.set(timeZone, formatter);
+    }
+
+    return formatter;
+}
+
+/** "Mon, 14 Dec" in the facility's zone, for tables and drawers that span several days. */
+export function formatLocalDay(instant: string | number, timeZone: string): string {
+    return dayFormatter(timeZone).format(new Date(instant));
 }
 
 /** "14:30" in the facility's zone. */
