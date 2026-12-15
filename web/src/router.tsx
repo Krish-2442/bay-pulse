@@ -7,6 +7,7 @@ import { LoginPage } from './features/auth/LoginPage';
 import { OnboardingPage } from './features/auth/OnboardingPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import {
+    CarrierRoute,
     FacilityStaffRoute,
     GuestOnlyRoute,
     OnboardingRoute,
@@ -15,6 +16,8 @@ import {
 import { SessionGate } from './features/auth/SessionGate';
 import { SuspendedPage } from './features/auth/SuspendedPage';
 import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
+import { CarrierAppointmentsPage } from './features/carrier-portal/CarrierAppointmentsPage';
+import { CarrierBookingPage } from './features/carrier-portal/CarrierBookingPage';
 import { FacilitySettingsPage } from './features/settings/FacilitySettingsPage';
 import { AppShell } from './features/shell/AppShell';
 import { RouteErrorPage } from './features/shell/RouteErrorPage';
@@ -57,6 +60,16 @@ export const router = createBrowserRouter([
                                     {
                                         path: 'settings/facilities',
                                         element: <FacilitySettingsPage />,
+                                    },
+                                ],
+                            },
+                            {
+                                element: <CarrierRoute />,
+                                children: [
+                                    { path: 'carrier/book', element: <CarrierBookingPage /> },
+                                    {
+                                        path: 'carrier/appointments',
+                                        element: <CarrierAppointmentsPage />,
                                     },
                                 ],
                             },

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
     CalendarClock,
+    CalendarPlus,
     ClipboardList,
     LayoutDashboard,
     LogOut,
@@ -17,7 +18,7 @@ import { Button } from '../../components/Button';
 import { DensityToggle } from '../../components/DensityToggle';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import type { CurrentUser } from '../../lib/apiClient';
-import { canViewYardBoard } from '../auth/RouteGuards';
+import { canViewYardBoard, isCarrierDispatcher } from '../auth/RouteGuards';
 import { fetchCurrentUser, signOut, useSession } from '../auth/sessionStore';
 import { ORGANIZATION_TYPE_LABELS, ROLE_LABELS } from './labels';
 
@@ -103,6 +104,18 @@ export function AppShell() {
                             <NavLink to="/settings/facilities" className={navLinkClasses}>
                                 <Settings className="size-4" strokeWidth={1.75} />
                                 Facility settings
+                            </NavLink>
+                        </>
+                    )}
+                    {isCarrierDispatcher(user) && (
+                        <>
+                            <NavLink to="/carrier/book" className={navLinkClasses}>
+                                <CalendarPlus className="size-4" strokeWidth={1.75} />
+                                Book a slot
+                            </NavLink>
+                            <NavLink to="/carrier/appointments" className={navLinkClasses}>
+                                <ClipboardList className="size-4" strokeWidth={1.75} />
+                                My appointments
                             </NavLink>
                         </>
                     )}

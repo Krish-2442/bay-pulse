@@ -1,8 +1,10 @@
-import { CircleCheck, OctagonPause } from 'lucide-react';
+import { CalendarPlus, CircleCheck, ClipboardList, OctagonPause } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 
 import { Badge } from '../../components/Badge';
 import type { CurrentUser, Organization } from '../../lib/apiClient';
+import { isCarrierDispatcher } from '../auth/RouteGuards';
 import { useSession } from '../auth/sessionStore';
 import { ORGANIZATION_TYPE_LABELS, ROLE_LABELS, ROLE_NEXT_STEPS } from './labels';
 
@@ -75,6 +77,27 @@ function organizationRowsFor(organization: Organization | null): DetailRow[] {
     ];
 }
 
+function CarrierQuickLinks() {
+    return (
+        <div className="flex flex-wrap gap-2">
+            <Link
+                to="/carrier/book"
+                className="inline-flex h-9 items-center gap-2 rounded-md bg-accent px-3.5 text-body font-semibold text-on-accent shadow-xs hover:bg-accent-hover"
+            >
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                Book a slot
+            </Link>
+            <Link
+                to="/carrier/appointments"
+                className="inline-flex h-9 items-center gap-2 rounded-md border border-line-input bg-surface px-3.5 text-body font-medium text-ink-1 hover:border-line-input-hover hover:bg-hover"
+            >
+                <ClipboardList className="size-4" aria-hidden="true" />
+                My appointments
+            </Link>
+        </div>
+    );
+}
+
 export function WorkspaceHome() {
     const { user } = useSession();
 
@@ -90,6 +113,7 @@ export function WorkspaceHome() {
                 <h1 className="text-page font-semibold">Welcome, {user.displayName}</h1>
                 {nextStep !== null && <p className="mt-1 text-ink-2">{nextStep}</p>}
             </div>
+            {isCarrierDispatcher(user) && <CarrierQuickLinks />}
             <div className="grid items-start gap-4 lg:grid-cols-2">
                 <DetailCard title="Your account" rows={accountRowsFor(user)} />
                 <DetailCard title="Organization" rows={organizationRowsFor(user.organization)} />
