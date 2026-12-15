@@ -6,9 +6,18 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
     label: string;
     hint?: string;
     error?: string;
+    // Extra classes for the <input> itself, e.g. font-mono for door codes and load references
+    inputClassName?: string;
 }
 
-export function TextField({ label, hint, error, className = '', ...inputProps }: TextFieldProps) {
+export function TextField({
+    label,
+    hint,
+    error,
+    className = '',
+    inputClassName = '',
+    ...inputProps
+}: TextFieldProps) {
     const inputId = useId();
     const messageId = `${inputId}-message`;
     const message = error ?? hint;
@@ -27,7 +36,7 @@ export function TextField({ label, hint, error, className = '', ...inputProps }:
                 id={inputId}
                 aria-invalid={error !== undefined}
                 aria-describedby={message === undefined ? undefined : messageId}
-                className={`h-9 rounded-md border bg-input px-3 text-body text-ink-1 placeholder:text-placeholder disabled:cursor-not-allowed disabled:bg-disabled disabled:text-ink-disabled ${borderClass}`}
+                className={`h-9 rounded-md border bg-input px-3 text-body text-ink-1 placeholder:text-placeholder disabled:cursor-not-allowed disabled:bg-disabled disabled:text-ink-disabled ${borderClass} ${inputClassName}`}
                 {...inputProps}
             />
             {message !== undefined && (
