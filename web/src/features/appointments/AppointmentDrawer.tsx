@@ -59,7 +59,7 @@ function DrawerSkeleton() {
     );
 }
 
-function HistorySection({ appointment }: { appointment: Appointment }) {
+export function HistorySection({ appointment }: { appointment: Appointment }) {
     const eventsQuery = useAppointmentEvents(appointment.id);
 
     let content: ReactNode;
