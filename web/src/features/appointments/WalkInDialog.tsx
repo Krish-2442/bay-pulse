@@ -8,10 +8,11 @@ import type { DoorType } from '../../components/DoorTypeChip';
 import { Modal } from '../../components/Modal';
 import { SelectField } from '../../components/SelectField';
 import { TextField } from '../../components/TextField';
-import { api, ApiError, fieldError, newIdempotencyKey } from '../../lib/apiClient';
+import { api, fieldError, newIdempotencyKey } from '../../lib/apiClient';
 import type { Facility } from '../settings/facilityQueries';
 import { ActionErrorAlert } from './ActionErrorAlert';
 import { appointmentKeys } from './appointmentQueries';
+import { isFinalIdempotentAnswer, loadReferenceError, palletCountError } from './appointmentRules';
 import type { Appointment, CarrierSummary, WalkInBody } from './appointmentRules';
 import { CarrierCombobox } from './CarrierCombobox';
 
@@ -38,43 +39,25 @@ const DOOR_TYPE_OPTIONS: { value: DoorType; label: string }[] = [
     { value: 'REEFER', label: 'Cold-chain' },
 ];
 
-const PALLET_PATTERN = /^\d{1,2}$/;
-// Printable ASCII, 1-40 characters: the same rule the API applies to load references
-const LOAD_REFERENCE_PATTERN = /^[\x20-\x7E]{1,40}$/;
-
-/**
- * A 4xx is the server's final, stored answer for this key: sending the same key again would only
- * replay it. Network errors and 5xx leave the outcome unknown, so those keep the key for a safe retry.
- */
-function isFinalAnswer(error: unknown): boolean {
-    if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) {
-        return false;
-    }
-
-    const code: string = error.code;
-    const outcomeUnknown = code === 'REQUEST_IN_PROGRESS' || code === 'IDEMPOTENCY_KEY_REUSED';
-
-    return !outcomeUnknown && error.status !== 401 && error.status !== 429;
-}
-
 function validate(
     carrier: CarrierSummary | null,
     palletText: string,
     loadReference: string,
 ): WalkInErrors {
     const errors: WalkInErrors = {};
-    const pallets = Number(palletText.trim());
+    const palletProblem = palletCountError(palletText);
+    const loadReferenceProblem = loadReferenceError(loadReference);
 
     if (carrier === null) {
         errors.carrier = 'Pick a carrier from the search results.';
     }
 
-    if (!PALLET_PATTERN.test(palletText.trim()) || pallets < 1 || pallets > 99) {
-        errors.palletCount = 'Enter a whole number from 1 to 99.';
+    if (palletProblem !== undefined) {
+        errors.palletCount = palletProblem;
     }
 
-    if (!LOAD_REFERENCE_PATTERN.test(loadReference.trim())) {
-        errors.loadReference = 'Use 1 to 40 printable characters.';
+    if (loadReferenceProblem !== undefined) {
+        errors.loadReference = loadReferenceProblem;
     }
 
     return errors;
@@ -115,7 +98,7 @@ export function WalkInDialog({
             onCreated(appointment);
         },
         onError: (error) => {
-            if (isFinalAnswer(error)) {
+            if (isFinalIdempotentAnswer(error)) {
                 setIdempotencyKey(newIdempotencyKey());
             }
         },

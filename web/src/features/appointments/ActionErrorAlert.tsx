@@ -44,7 +44,40 @@ function friendlyErrorFor(error: ApiError, timeZone: string): FriendlyError | nu
                 title: 'No matching door is free for this time.',
                 detail: error.message,
             };
+        case 'DAILY_CAP_REACHED':
+            return {
+                title: 'The facility is fully booked for that day.',
+                detail: 'Pick another day; the daily limit counts every booking that day.',
+            };
+        case 'BOOKING_NOTICE_TOO_SHORT':
+            return {
+                title: 'That slot starts too soon.',
+                detail: 'Bookings need at least 30 minutes of notice. Pick a later slot.',
+            };
+        case 'OUTSIDE_BOOKING_HORIZON':
+            return {
+                title: 'That day is outside the booking window.',
+                detail: 'Pick a day between today and the last bookable date shown above.',
+            };
+        case 'OUTSIDE_OPERATING_HOURS':
+            return {
+                title: 'That time is outside the facility opening hours.',
+                detail: error.message,
+            };
+        case 'INSIDE_LATE_CANCEL_WINDOW':
+            return {
+                title: 'Too close to the start to reschedule.',
+                detail: 'The late-cancel window has opened. You can still cancel, but a late-cancel fee applies.',
+            };
         case 'INVALID_STATE':
+            // Carrier cancel after the grace period: the booking now closes as a no-show
+            if (error.reason === 'GRACE_PERIOD_ENDED') {
+                return {
+                    title: 'The grace period has ended.',
+                    detail: 'This booking can no longer be cancelled; the no-show check will close it.',
+                };
+            }
+
             return {
                 title: 'This step no longer applies.',
                 detail: `${error.message} The details below now show the current state.`,
@@ -56,8 +89,8 @@ function friendlyErrorFor(error: ApiError, timeZone: string): FriendlyError | nu
             };
         case 'IDEMPOTENCY_KEY_REUSED':
             return {
-                title: 'This walk-in may already be checked in.',
-                detail: 'Close this dialog and look for it in the list before trying again.',
+                title: 'This request may already have gone through.',
+                detail: 'Close this dialog and look for the booking in the list before trying again.',
             };
         default:
             return null;

@@ -1,3 +1,4 @@
+import { ApiError } from '../../lib/apiClient';
 import type { components } from '../../lib/apiSchema';
 
 export type Appointment = components['schemas']['Appointment'];
@@ -85,6 +86,46 @@ export function canCancelStatus(status: AppointmentStatus): boolean {
 // Only no-shows and carrier late cancels carry a fee; the API answers 409 when there is none
 export function canWaiveFeeStatus(status: AppointmentStatus): boolean {
     return status === 'NO_SHOW' || status === 'CANCELLED';
+}
+
+const PALLET_PATTERN = /^\d{1,2}$/;
+// Printable ASCII, 1-40 characters: the same rule the API applies to load references
+const LOAD_REFERENCE_PATTERN = /^[\x20-\x7E]{1,40}$/;
+
+export function palletCountError(palletText: string): string | undefined {
+    const trimmed = palletText.trim();
+    const pallets = Number(trimmed);
+
+    if (!PALLET_PATTERN.test(trimmed) || pallets < 1 || pallets > 99) {
+        return 'Enter a whole number from 1 to 99.';
+    }
+
+    return undefined;
+}
+
+export function loadReferenceError(loadReference: string): string | undefined {
+    if (!LOAD_REFERENCE_PATTERN.test(loadReference.trim())) {
+        return 'Use 1 to 40 printable characters.';
+    }
+
+    return undefined;
+}
+
+/**
+ * Idempotency-Key lifecycle for book, reschedule and walk-in dialogs. A 4xx is the server's final,
+ * stored answer for this key: sending the same key again would only replay it, so the dialog makes a
+ * new key. Network errors, 5xx, 401, 429 and the two idempotency conflicts leave the outcome unknown,
+ * so those keep the key for a safe retry.
+ */
+export function isFinalIdempotentAnswer(error: unknown): boolean {
+    if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) {
+        return false;
+    }
+
+    const code: string = error.code;
+    const outcomeUnknown = code === 'REQUEST_IN_PROGRESS' || code === 'IDEMPOTENCY_KEY_REUSED';
+
+    return !outcomeUnknown && error.status !== 401 && error.status !== 429;
 }
 
 /** Audit reasons follow the API rule: 3 to 200 characters after trimming. */

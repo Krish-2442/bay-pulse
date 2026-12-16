@@ -21,6 +21,11 @@ export function isOperatorAdmin(user: CurrentUser): boolean {
     return user.role === 'OPERATOR_ADMIN';
 }
 
+// Booking, rescheduling and the carrier's own history: the API allows only carrier dispatchers
+export function isCarrierDispatcher(user: CurrentUser): boolean {
+    return user.role === 'CARRIER_DISPATCHER';
+}
+
 // Login, register and check-email: a signed-in user is sent on, honoring ?next=
 export function GuestOnlyRoute() {
     const session = useSession();
@@ -82,6 +87,17 @@ export function FacilityStaffRoute() {
     const { user } = useSession();
 
     if (user === null || !canViewYardBoard(user)) {
+        return <Navigate to="/" replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Carrier screens: operator staff and platform admins are sent back to the overview
+export function CarrierRoute() {
+    const { user } = useSession();
+
+    if (user === null || !isCarrierDispatcher(user)) {
         return <Navigate to="/" replace />;
     }
 
