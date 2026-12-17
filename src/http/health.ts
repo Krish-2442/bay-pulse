@@ -47,7 +47,7 @@ export const closeConnectionsWhileDraining = (readiness: ReadinessProbe) => {
 export const createHealthRouter = (readiness: ReadinessProbe): Router => {
     const router = Router();
 
-    // Liveness never touches dependencies: a Redis outage must not make Kubernetes restart pods.
+    // Liveness never touches dependencies: a Redis outage must not get healthy containers restarted.
     router.get('/health', (_req, res) => {
         res.json({ success: true, data: { status: 'ok' } });
     });

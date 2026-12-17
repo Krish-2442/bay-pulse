@@ -52,6 +52,8 @@ export default defineConfig({
                         DATABASE_URL: onTestDatabase(templateEnv.DATABASE_URL),
                         MIGRATE_DATABASE_URL: onTestDatabase(templateEnv.MIGRATE_DATABASE_URL),
                         REDIS_URL: onTestRedis(templateEnv.REDIS_URL),
+                        // Test PDFs never land in the bucket the local app serves from.
+                        S3_BUCKET: 'baypulse-test-documents',
                     },
                     globalSetup: ['tests/helpers/db-global-setup.ts'],
                     setupFiles: ['tests/helpers/db-setup.ts'],

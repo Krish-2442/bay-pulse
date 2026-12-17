@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 
 import type { ValidatedInput } from '../../http/validate.js';
+import * as documentsService from '../documents/documents.service.js';
 import type { FacilityParams } from '../facilities/facilities.validation.js';
 import { getAuth, getCallerOrgId } from '../identity/auth.middleware.js';
 import * as appointmentsService from './appointments.service.js';
@@ -96,6 +97,23 @@ export const listAppointmentEvents = async (_req: Request, res: Response): Promi
     const page = await appointmentsService.listAppointmentEvents(auth, params.id, query);
 
     res.status(200).json({ success: true, data: page });
+};
+
+export const getGatePass = async (_req: Request, res: Response): Promise<void> => {
+    const auth = getAuth(res);
+    const { params } = res.locals.input as AppointmentInput;
+
+    const download = await documentsService.getGatePassDownload(auth, params.id);
+
+    if (!download.ready) {
+        res.status(202).json({ success: true, data: { status: 'GENERATING' } });
+        return;
+    }
+
+    res.status(200).json({
+        success: true,
+        data: { url: download.url, expiresIn: download.expiresIn },
+    });
 };
 
 export const searchCarriers = async (_req: Request, res: Response): Promise<void> => {

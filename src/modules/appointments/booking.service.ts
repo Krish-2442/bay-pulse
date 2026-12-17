@@ -16,6 +16,7 @@ import {
     getEntitlements,
     type PlanTier,
 } from '../billing/entitlements.service.js';
+import { queueLatestGatePass } from '../documents/documents.service.js';
 import { invalidateAvailabilityDays } from '../facilities/availability.service.js';
 import { findOperatorOrgId } from '../facilities/facilities.service.js';
 import { assertTenantAccess } from '../identity/auth.middleware.js';
@@ -340,6 +341,7 @@ export const bookAppointment = async (
     await invalidateStaleGrids(change);
     await announceBookingChange(change, 'appointment.created');
     await onBookingConfirmed(change.appointment.id);
+    await queueLatestGatePass(change.appointment.id);
 
     return change.appointment;
 };
@@ -411,6 +413,7 @@ export const createWalkIn = async (
     await announceBookingChange(change, 'appointment.created');
     // A walk-in is checked in on arrival, so its free-time clock is already running.
     await onCheckedIn(change.appointment.id);
+    await queueLatestGatePass(change.appointment.id);
 
     return change.appointment;
 };
@@ -511,6 +514,8 @@ export const rescheduleAppointment = async (
     await announceBookingChange(change, 'appointment.rescheduled');
     // New start, new timer ids; the old timers find a different start when they fire and skip.
     await onBookingConfirmed(change.appointment.id);
+    // The RESCHEDULED event issues a new pass version under a new key; the old PDF is never served.
+    await queueLatestGatePass(change.appointment.id);
 
     return change.appointment;
 };

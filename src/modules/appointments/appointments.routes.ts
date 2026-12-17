@@ -35,6 +35,11 @@ export const createAppointmentsRouter = (): Router => {
     const yardStaff = requireRole(UserRole.OPERATOR_ADMIN, UserRole.GATE_CLERK);
     const canCancel = requireRole(UserRole.CARRIER_DISPATCHER, UserRole.OPERATOR_ADMIN);
     const operatorAdmin = requireRole(UserRole.OPERATOR_ADMIN);
+    const gatePassReaders = requireRole(
+        UserRole.CARRIER_DISPATCHER,
+        UserRole.OPERATOR_ADMIN,
+        UserRole.GATE_CLERK,
+    );
     const viewers = requireRole(
         UserRole.CARRIER_DISPATCHER,
         UserRole.OPERATOR_ADMIN,
@@ -95,6 +100,14 @@ export const createAppointmentsRouter = (): Router => {
         viewers,
         validate({ params: appointmentParamsSchema, query: pageQuerySchema }),
         appointmentsController.listAppointmentEvents,
+    );
+    router.get(
+        '/appointments/:id/gate-pass',
+        requireAuth,
+        rateLimitCaller,
+        gatePassReaders,
+        validate({ params: appointmentParamsSchema }),
+        appointmentsController.getGatePass,
     );
     router.post(
         '/appointments/:id/reschedule',

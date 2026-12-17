@@ -10,11 +10,13 @@ import { closeMailer } from './infra/mail/mailer.js';
 import { attachDeadLetter } from './infra/queue/dead-letter.js';
 import { closeConnection, closeQueues, createWorkerConnection } from './infra/queue/queues.js';
 import { closeRedis, redis } from './infra/redis/redis-client.js';
+import { ensureBucket } from './infra/storage/s3-client.js';
 import {
     createAppointmentTimersWorker,
     createMaintenanceWorker,
     scheduleNoShowSweeper,
 } from './modules/appointments/appointments.worker.js';
+import { createDocumentsWorker } from './modules/documents/documents.worker.js';
 import { createLogger } from './shared/logger.js';
 
 const FORCED_EXIT_MS = 30_000;
@@ -33,6 +35,7 @@ const connection = createWorkerConnection();
 const workers: Worker[] = [
     createEmailWorker(connection),
     createAppointmentTimersWorker(connection),
+    createDocumentsWorker(connection),
     createMaintenanceWorker(connection),
 ];
 
@@ -53,6 +56,14 @@ for (const worker of workers) {
 scheduleNoShowSweeper()
     .then(() => logger.info('No-show sweeper scheduled every 5 minutes'))
     .catch((error: unknown) => logger.error({ err: error }, 'No-show sweeper not scheduled'));
+
+// Floci keeps no volume, so its bucket vanishes with the container; real AWS buckets are
+// provisioned by hand and the worker's credentials need no CreateBucket permission there.
+if (env.AWS_ENDPOINT_URL !== undefined) {
+    ensureBucket()
+        .then((result) => logger.info({ bucket: env.S3_BUCKET, result }, 'Document bucket ready'))
+        .catch((error: unknown) => logger.error({ err: error }, 'Document bucket not ready'));
+}
 
 const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     if (stopping) {
