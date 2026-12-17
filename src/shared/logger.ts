@@ -24,6 +24,19 @@ const REDACT_PATHS = [
 const usePrettyOutput = (): boolean =>
     env.NODE_ENV === 'development' && process.stdout.isTTY === true;
 
+// Each pino transport is a worker thread plus a process 'exit' listener, so every named logger
+// shares this one stream instead of spawning its own.
+let prettyStream: DestinationStream | undefined;
+
+const getPrettyStream = (): DestinationStream => {
+    if (prettyStream === undefined) {
+        const prettyOptions = { translateTime: 'SYS:HH:MM:ss.l', ignore: 'pid,hostname' };
+        prettyStream = pino.transport({ target: 'pino-pretty', options: prettyOptions });
+    }
+
+    return prettyStream;
+};
+
 export const createLogger = (name: string, options: CreateLoggerOptions = {}): Logger => {
     const { level = env.LOG_LEVEL, destination } = options;
 
@@ -39,11 +52,7 @@ export const createLogger = (name: string, options: CreateLoggerOptions = {}): L
     }
 
     if (usePrettyOutput()) {
-        const prettyOptions = { translateTime: 'SYS:HH:MM:ss.l', ignore: 'pid,hostname' };
-        return pino({
-            ...baseOptions,
-            transport: { target: 'pino-pretty', options: prettyOptions },
-        });
+        return pino(baseOptions, getPrettyStream());
     }
 
     return pino(baseOptions);
