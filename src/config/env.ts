@@ -58,6 +58,8 @@ const envShape = z.object({
     AWS_ACCESS_KEY_ID: z.string().min(1),
     AWS_SECRET_ACCESS_KEY: z.string().min(1),
     S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
+    // Presigned links are signed for this host (SigV4 covers Host); unset means AWS_ENDPOINT_URL.
+    S3_PUBLIC_ENDPOINT: z.preprocess(emptyToUndefined, z.url().optional()),
 
     SMTP_HOST: z.string().min(1),
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535),

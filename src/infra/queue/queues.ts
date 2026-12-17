@@ -5,11 +5,13 @@ import { env } from '../../config/env.js';
 import { createLogger } from '../../shared/logger.js';
 import { withTimeout } from '../../shared/timeout.js';
 
-export type QueueName = 'appointment-timers' | 'emails' | 'maintenance' | 'dead-letter';
+export type QueueName =
+    'appointment-timers' | 'emails' | 'documents' | 'maintenance' | 'dead-letter';
 
 export const QUEUE_NAMES: readonly QueueName[] = [
     'appointment-timers',
     'emails',
+    'documents',
     'maintenance',
     'dead-letter',
 ];
@@ -32,6 +34,15 @@ const defaultJobOptionsFor = (name: QueueName): JobsOptions => {
                 backoff: { type: 'exponential', delay: 2_000 },
                 // Finished jobs stay visible in Bull Board for a day; failures for a week.
                 removeOnComplete: { age: DAY_SECONDS, count: 1_000 },
+                removeOnFail: { age: 7 * DAY_SECONDS },
+            };
+        case 'documents':
+            return {
+                attempts: 3,
+                backoff: { type: 'exponential', delay: 2_000 },
+                // A finished id must not linger: if the PDF later goes missing, the download
+                // route re-adds the same id, and BullMQ ignores add() for an id it still holds.
+                removeOnComplete: true,
                 removeOnFail: { age: 7 * DAY_SECONDS },
             };
         case 'maintenance':
