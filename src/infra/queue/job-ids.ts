@@ -36,6 +36,14 @@ export const noShowFeeEmailSource = (appointmentId: string): string => {
     return `noshowfee-${appointmentId}`;
 };
 
+/**
+ * Event ids are globally unique UUIDv7s, so one id per issued pass: the booking hook and every
+ * 202 re-queue for the same pass collapse into a single render.
+ */
+export const gatePassJobId = (eventId: string): string => {
+    return assertJobId(`gatepass-${eventId}`);
+};
+
 /** Scheduler-created ids look like "repeat:{scheduler}:{ms}", so colons are replaced. */
 export const deadLetterJobId = (queueName: string, jobId: string): string => {
     return assertJobId(`dlq-${queueName}-${jobId.replaceAll(':', '-')}`);

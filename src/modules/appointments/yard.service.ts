@@ -11,6 +11,7 @@ import { AppError } from '../../shared/app-error.js';
 import { localDateOf } from '../../shared/facility-time.js';
 import { newId } from '../../shared/ids.js';
 import { invalidateAvailabilityDays } from '../facilities/availability.service.js';
+import { queueLatestGatePass } from '../documents/documents.service.js';
 import { assertTenantAccess } from '../identity/auth.middleware.js';
 import type { AccessClaims } from '../identity/token.service.js';
 import {
@@ -379,7 +380,11 @@ export const moveToDoor = async (
         return { value, state, gridChanged: true, moneyMoved: false, change };
     });
 
-    return afterCommit(appointmentId, outcome);
+    const appointment = await afterCommit(appointmentId, outcome);
+    // The pass prints the door, so DOOR_CHANGED issues a new version.
+    await queueLatestGatePass(appointmentId);
+
+    return appointment;
 };
 
 /** Corrects the pallet count before departure; lumper charges use the final count. */
