@@ -54,6 +54,22 @@ export const successEnvelope = <T extends z.ZodType>(data: T) => {
     });
 };
 
+export const downloadLinkSchema = z
+    .strictObject({
+        url: z.url().meta({ description: 'Presigned PDF download link' }),
+        expiresIn: z.int().meta({ description: 'Seconds the link stays valid', example: 900 }),
+    })
+    .meta({ id: 'DownloadLink' });
+
+export const documentPendingSchema = z
+    .strictObject({
+        status: z.literal('GENERATING'),
+    })
+    .meta({
+        id: 'DocumentPending',
+        description: 'The PDF is still being generated; retry shortly',
+    });
+
 export const errorEnvelopeSchema = z
     .strictObject({
         success: z.literal(false),
@@ -219,3 +235,14 @@ export const idempotentUnprocessable = (description: string): ZodOpenApiResponse
         content: { 'application/json': { schema: errorEnvelopeSchema } },
     };
 };
+
+// For idempotent writes whose only 409 and 422 answers come from the idempotency middleware.
+export const requestInProgress: ZodOpenApiResponseObject = {
+    description: '`REQUEST_IN_PROGRESS` while a request with the same key still runs',
+    headers: retryAfterHeaders,
+    content: { 'application/json': { schema: errorEnvelopeSchema } },
+};
+
+export const idempotencyKeyReused = routeError(
+    'The same `Idempotency-Key` was sent with a different body (`IDEMPOTENCY_KEY_REUSED`)',
+);

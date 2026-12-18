@@ -40,6 +40,13 @@ const setCookieHeader = z.object({
     }),
 });
 
+const queueSessionCookieHeader = z.object({
+    'Set-Cookie': z.string().meta({
+        description: 'Queue dashboard session, scoped to /admin/queues and unreadable by scripts',
+        example: 'bb_session=<opaque>; Max-Age=900; Path=/admin/queues; HttpOnly; SameSite=Strict',
+    }),
+});
+
 const redirectHeaders = z.object({
     Location: z.string().meta({ description: 'Next hop of the OAuth flow' }),
 });
@@ -341,6 +348,26 @@ const adminPaths: ZodOpenApiPathsObject = {
                 '401': errorResponses.unauthenticated,
                 '403': errorResponses.forbidden,
                 '404': errorResponses.notFound,
+                '429': errorResponses.rateLimited,
+                '503': errorResponses.dependencyUnavailable,
+            },
+        },
+    },
+    '/api/v1/admin/queue-session': {
+        post: {
+            operationId: 'openQueueSession',
+            tags: ['Platform admin'],
+            summary: 'Open a 15-minute cookie session for the queue dashboard at /admin/queues',
+            description:
+                'Browser navigation cannot send a Bearer header, so this trades the access token ' +
+                'for an httpOnly cookie scoped to the dashboard path. Redis stores only the ' +
+                'SHA-256 of the cookie, and every dashboard request re-reads the role from ' +
+                'PostgreSQL.',
+            security: bearerAuth,
+            responses: {
+                '204': { description: 'Session opened', headers: queueSessionCookieHeader },
+                '401': errorResponses.unauthenticated,
+                '403': errorResponses.forbidden,
                 '429': errorResponses.rateLimited,
                 '503': errorResponses.dependencyUnavailable,
             },

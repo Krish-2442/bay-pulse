@@ -4,11 +4,14 @@ import {
     balanceListSchema,
     ledgerPageSchema,
     ledgerQuerySchema,
+    statementQuerySchema,
 } from '../../modules/ledger/ledger.validation.js';
 import {
     bearerAuth,
+    downloadLinkSchema,
     errorResponses,
     jsonResponse,
+    routeError,
     signedInErrorResponses,
 } from './common.openapi.js';
 
@@ -43,6 +46,29 @@ export const ledgerPaths: ZodOpenApiPathsObject = {
                 '200': jsonResponse('One page of ledger lines', ledgerPageSchema),
                 '400': errorResponses.validationFailed,
                 '404': errorResponses.notFound,
+                ...signedInErrorResponses,
+            },
+        },
+    },
+    '/api/v1/statements': {
+        get: {
+            operationId: 'getStatement',
+            tags: ['Ledger'],
+            summary: 'Download link for one monthly statement PDF',
+            description:
+                'Roles: OPERATOR_ADMIN, CARRIER_DISPATCHER. Statements are generated on the 1st ' +
+                'of each month for operators on the Pro plan. Downloading never starts a ' +
+                'generation, so a month without a statement is a 404, not a 202. Past ' +
+                'statements stay downloadable after a downgrade.',
+            security: bearerAuth,
+            requestParams: { query: statementQuerySchema },
+            responses: {
+                '200': jsonResponse('Presigned link', downloadLinkSchema),
+                '400': errorResponses.validationFailed,
+                '404': routeError(
+                    'No statement was generated for that month (`STATEMENT_NOT_FOUND`), or the ' +
+                        'counterparty is unknown to the caller (`NOT_FOUND`)',
+                ),
                 ...signedInErrorResponses,
             },
         },

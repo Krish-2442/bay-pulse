@@ -61,7 +61,21 @@ export const ledgerEntrySchema = z
 
 export const ledgerPageSchema = pageOf(ledgerEntrySchema).meta({ id: 'LedgerPage' });
 
+// Same YYYY-MM form the statement job uses in its S3 key.
+export const statementMonthSchema = z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM')
+    .meta({ description: 'Calendar month in India time (YYYY-MM)', example: '2026-11' });
+
+export const statementQuerySchema = z.strictObject({
+    counterpartyOrgId: idSchema.meta({
+        description: 'The carrier (for operators) or the operator (for carriers)',
+    }),
+    month: statementMonthSchema,
+});
+
 export type LedgerQuery = z.infer<typeof ledgerQuerySchema>;
+export type StatementQuery = z.infer<typeof statementQuerySchema>;
 export type Balance = z.infer<typeof balanceSchema>;
 export type BalanceList = z.infer<typeof balanceListSchema>;
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;

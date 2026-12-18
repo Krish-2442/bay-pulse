@@ -16,7 +16,15 @@ interface DocumentedOperation {
 }
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'];
-const OPERATIONS_TAGS = ['Facilities', 'Availability', 'Appointments', 'Yard', 'Ledger'];
+const OPERATIONS_TAGS = [
+    'Facilities',
+    'Availability',
+    'Appointments',
+    'Yard',
+    'Ledger',
+    'Payments',
+    'Billing',
+];
 const SIGNED_IN_ERRORS = ['401', '403', '429', '503'];
 
 const app = createApp({
@@ -70,6 +78,68 @@ const listOperations = (document: JsonObject): DocumentedOperation[] => {
     return operations;
 };
 
+const findOperation = (document: JsonObject, operationId: string): JsonObject => {
+    const match = listOperations(document).find(
+        ({ operation }) => operation.operationId === operationId,
+    );
+
+    if (match === undefined) {
+        throw new Error(`${operationId} is not documented`);
+    }
+
+    return match.operation;
+};
+
+const readResponses = (document: JsonObject, operationId: string): JsonObject => {
+    return findOperation(document, operationId).responses as JsonObject;
+};
+
+// The `data` member of a `{ success, data }` envelope inside one documented response.
+const readEnvelopeData = (response: unknown): unknown => {
+    const content = (response as JsonObject).content as JsonObject;
+    const schema = (content['application/json'] as JsonObject).schema as JsonObject;
+
+    return (schema.properties as JsonObject).data;
+};
+
+const collectPaiseFields = (node: unknown, found: unknown[]): unknown[] => {
+    if (!isObject(node)) {
+        return found;
+    }
+
+    if (isObject(node.properties)) {
+        for (const [name, schema] of Object.entries(node.properties)) {
+            if (name.endsWith('Paise')) {
+                found.push(schema);
+            }
+        }
+    }
+
+    for (const value of Object.values(node)) {
+        collectPaiseFields(value, found);
+    }
+
+    return found;
+};
+
+// A nullable integer is documented as anyOf [integer, null], and named schemas sit behind a $ref.
+const isIntegerSchema = (document: JsonObject, schema: unknown): boolean => {
+    if (!isObject(schema)) {
+        return false;
+    }
+
+    if (typeof schema.$ref === 'string') {
+        return isIntegerSchema(document, resolvePointer(document, schema.$ref));
+    }
+
+    if (schema.type === 'integer') {
+        return true;
+    }
+
+    const variants: unknown[] = Array.isArray(schema.anyOf) ? schema.anyOf : [];
+    return variants.some((variant) => isIntegerSchema(document, variant));
+};
+
 const readScriptSrc = (header: string | undefined): string => {
     const directive = (header ?? '').split(';').find((part) => part.startsWith('script-src '));
     return directive ?? '';
@@ -96,9 +166,15 @@ describe('GET /api/openapi.json', () => {
                 'streamYard',
                 'streamAvailability',
                 'streamOrganization',
+                'createPaymentCheckout',
+                'createSubscriptionCheckout',
+                'getSubscription',
+                'getStatement',
+                'receiveRazorpayWebhook',
+                'openQueueSession',
             ]),
         );
-        expect(operationIds).toHaveLength(45);
+        expect(operationIds).toHaveLength(55);
     });
 
     it('resolves every $ref and declares every path template parameter', async () => {
@@ -129,7 +205,7 @@ describe('GET /api/openapi.json', () => {
 });
 
 describe('shared operations contract', () => {
-    it('requires an Idempotency-Key header on exactly the three retry-safe writes', async () => {
+    it('requires an Idempotency-Key header on exactly the five retry-safe writes', async () => {
         const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
         const idempotentIds: unknown[] = [];
 
@@ -146,6 +222,8 @@ describe('shared operations contract', () => {
 
         expect(idempotentIds.sort()).toEqual([
             'bookAppointment',
+            'createPaymentCheckout',
+            'createSubscriptionCheckout',
             'createWalkIn',
             'rescheduleAppointment',
         ]);
@@ -189,6 +267,87 @@ describe('shared operations contract', () => {
         expect(rateLimitedHeaders).toEqual(
             expect.arrayContaining(['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining']),
         );
+    });
+});
+
+describe('payments, billing and statements contract', () => {
+    it('answers both checkouts with 201 for a new order and 200 for a reused one', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+
+        for (const operationId of ['createPaymentCheckout', 'createSubscriptionCheckout']) {
+            const responses = readResponses(document, operationId);
+            const created = readEnvelopeData(responses['201']);
+
+            expect(created, operationId).toEqual({ $ref: '#/components/schemas/Checkout' });
+            expect(readEnvelopeData(responses['200']), operationId).toEqual(created);
+        }
+    });
+
+    it('documents a missing monthly statement as 404, never as a 202', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+        const responses = readResponses(document, 'getStatement');
+        const notFound = responses['404'] as JsonObject;
+
+        expect(Object.keys(responses)).not.toContain('202');
+        expect(notFound.description).toContain('STATEMENT_NOT_FOUND');
+    });
+
+    it('gates both webhook endpoint routes behind the Pro plan', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+
+        for (const operationId of ['setWebhookEndpoint', 'deleteWebhookEndpoint']) {
+            expect(Object.keys(readResponses(document, operationId)), operationId).toContain('402');
+        }
+    });
+
+    it('shows the saved webhook URL on the subscription but never its secret', async () => {
+        const response = await request(app).get('/api/openapi.json');
+        const schemas = response.body.components.schemas;
+
+        expect(Object.keys(schemas.Subscription.properties)).toContain('webhookEndpoint');
+        expect(Object.keys(schemas.WebhookEndpoint.properties).sort()).toEqual([
+            'hasSecret',
+            'url',
+        ]);
+    });
+
+    it('documents every paise amount as an integer, never a decimal or string', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+        const paiseFields = collectPaiseFields(document, []);
+
+        expect(paiseFields.length).toBeGreaterThan(5);
+
+        for (const schema of paiseFields) {
+            expect(isIntegerSchema(document, schema), JSON.stringify(schema)).toBe(true);
+        }
+    });
+});
+
+describe('gateway webhook contract', () => {
+    it('is public, unthrottled and signed with X-Razorpay-Signature', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+        const operation = findOperation(document, 'receiveRazorpayWebhook');
+        const parameters = (operation.parameters ?? []) as JsonObject[];
+        const signature = parameters.find((param) => param.name === 'X-Razorpay-Signature');
+
+        expect(operation.tags).toEqual(['Webhooks']);
+        expect(operation.security).toEqual([]);
+        expect(signature?.in).toBe('header');
+        expect(signature?.required).toBe(true);
+        expect(Object.keys(operation.responses as JsonObject).sort()).toEqual([
+            '200',
+            '400',
+            '503',
+        ]);
+    });
+
+    it('keeps the Webhooks tag, which skips the signed-in error rule, to that one route', async () => {
+        const document: JsonObject = (await request(app).get('/api/openapi.json')).body;
+        const webhookIds = listOperations(document)
+            .filter(({ operation }) => (operation.tags as string[]).includes('Webhooks'))
+            .map(({ operation }) => operation.operationId);
+
+        expect(webhookIds).toEqual(['receiveRazorpayWebhook']);
     });
 });
 
