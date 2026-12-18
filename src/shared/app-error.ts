@@ -8,6 +8,7 @@ export const ERROR_CODES = [
     'FORBIDDEN',
     'ORG_SUSPENDED',
     'NOT_FOUND',
+    'STATEMENT_NOT_FOUND',
     'SLOT_UNAVAILABLE',
     'DOOR_OCCUPIED',
     'INVALID_STATE',

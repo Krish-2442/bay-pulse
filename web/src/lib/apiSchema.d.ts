@@ -283,6 +283,26 @@ export interface paths {
         patch: operations['updateOrganizationStatus'];
         trace?: never;
     };
+    '/api/v1/admin/queue-session': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a 15-minute cookie session for the queue dashboard at /admin/queues
+         * @description Browser navigation cannot send a Bearer header, so this trades the access token for an httpOnly cookie scoped to the dashboard path. Redis stores only the SHA-256 of the cookie, and every dashboard request re-reads the role from PostgreSQL.
+         */
+        post: operations['openQueueSession'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/api/v1/facilities': {
         parameters: {
             query?: never;
@@ -765,6 +785,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    '/api/v1/statements': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download link for one monthly statement PDF
+         * @description Roles: OPERATOR_ADMIN, CARRIER_DISPATCHER. Statements are generated on the 1st of each month for operators on the Pro plan. Downloading never starts a generation, so a month without a statement is a 404, not a 202. Past statements stay downloadable after a downgrade.
+         */
+        get: operations['getStatement'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/payments/checkout': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a checkout that settles the balance owed to one operator
+         * @description Roles: CARRIER_DISPATCHER. The amount is the current balance, summed on the server. 201 = a new Razorpay order was created. 200 = an open order for the same amount was reused, so a repeated click never creates a second order. Only the signed gateway webhook marks a payment captured.
+         */
+        post: operations['createPaymentCheckout'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/payments': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Settlement payments, newest first (keyset pagination)
+         * @description Roles: CARRIER_DISPATCHER (payments it made), OPERATOR_ADMIN (payments it received). Pro plan payments appear on the subscription, not here.
+         */
+        get: operations['listPayments'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/payments/{id}/receipt': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download link for the receipt PDF of a captured payment
+         * @description Roles: CARRIER_DISPATCHER, OPERATOR_ADMIN. 202 means the PDF is still being generated; retry after a few seconds.
+         */
+        get: operations['getPaymentReceipt'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/billing/checkout': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a checkout for one 30-day Pro period
+         * @description Roles: OPERATOR_ADMIN. Paying while Pro is active extends from the end of the latest paid period. 201 = a new Razorpay order was created. 200 = an open order for the same amount was reused, so a repeated click never creates a second order. Only the signed gateway webhook marks a payment captured.
+         */
+        post: operations['createSubscriptionCheckout'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/billing/subscription': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current plan, limits, usage and the saved webhook endpoint
+         * @description Roles: OPERATOR_ADMIN. The webhook endpoint shows its URL only; the signing secret is returned once by PUT /webhook-endpoint and never again.
+         */
+        get: operations['getSubscription'];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/webhook-endpoint': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the outbound webhook URL and rotate its signing secret
+         * @description Roles: OPERATOR_ADMIN on the Pro plan. A URL whose host resolves to a private, loopback or link-local address is refused with 400.
+         */
+        put: operations['setWebhookEndpoint'];
+        post?: never;
+        /**
+         * Stop outbound webhooks and forget the URL and secret
+         * @description Roles: OPERATOR_ADMIN on the Pro plan. Also 204 when none was saved.
+         */
+        delete: operations['deleteWebhookEndpoint'];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    '/api/v1/webhooks/razorpay': {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Payment events pushed by Razorpay (not called by BayPulse clients)
+         * @description No login and no rate limit. The signature is checked with a constant-time compare over the raw body bytes before the JSON is parsed. Duplicates and ignored events answer 200 so the gateway stops retrying; a 5xx makes it retry.
+         */
+        post: operations['receiveRazorpayWebhook'];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     '/api/v1/stream/ticket': {
         parameters: {
             query?: never;
@@ -1070,6 +1254,35 @@ export interface components {
         WaiveFeeRequest: {
             reason: string;
         };
+        PaymentCheckoutRequest: {
+            /**
+             * Format: uuid
+             * @description The operator whose balance the carrier is settling
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            operatorOrgId: string;
+        };
+        SubscriptionCheckoutRequest: {
+            /** @enum {string} */
+            plan: 'PRO';
+        };
+        WebhookEndpointRequest: {
+            /**
+             * Format: uri
+             * @example https://tms.example.com/hooks/baypulse
+             */
+            url: string;
+        };
+        /** @description Razorpay event body; event types BayPulse does not handle are acknowledged */
+        RazorpayWebhookEvent: {
+            /** @example payment.captured */
+            event: string;
+            payload: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
         /** @description yard: Live Yard Board · availability: slot grid · org: own organization */
         StreamTicketRequest:
             | {
@@ -1137,6 +1350,7 @@ export interface components {
                     | 'FORBIDDEN'
                     | 'ORG_SUSPENDED'
                     | 'NOT_FOUND'
+                    | 'STATEMENT_NOT_FOUND'
                     | 'SLOT_UNAVAILABLE'
                     | 'DOOR_OCCUPIED'
                     | 'INVALID_STATE'
@@ -1681,6 +1895,179 @@ export interface components {
             /** @enum {string} */
             direction: 'DEBIT' | 'CREDIT';
             amountPaise: number;
+        };
+        DownloadLink: {
+            /**
+             * Format: uri
+             * @description Presigned PDF download link
+             */
+            url: string;
+            /**
+             * @description Seconds the link stays valid
+             * @example 900
+             */
+            expiresIn: number;
+        };
+        /** @description Everything the browser needs to open Razorpay Checkout */
+        Checkout: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            paymentId: string;
+            /**
+             * @description Razorpay order id to open in Checkout.js
+             * @example order_PK3mX9aLq2vB7c
+             */
+            orderId: string;
+            /**
+             * @description Computed on the server; the client never sends an amount
+             * @example 245000
+             */
+            amountPaise: number;
+            /**
+             * @description Public Razorpay key id for Checkout.js (never the key secret)
+             * @example rzp_test_1DP5mmOlF5G5ag
+             */
+            keyId: string;
+        };
+        PaymentPage: {
+            items: components['schemas']['Payment'][];
+            /** @description Null on the last page */
+            nextCursor: string | null;
+        };
+        /** @description A carrier settlement payment to one operator */
+        Payment: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Settlement anchor: the newest unsettled appointment at checkout time
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            appointmentId: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            operatorOrgId: string;
+            operatorName: string;
+            /**
+             * Format: uuid
+             * @description UUIDv7 identifier (time-ordered)
+             * @example 019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d
+             */
+            carrierOrgId: string;
+            carrierName: string;
+            /** @example 245000 */
+            amountPaise: number;
+            /** @enum {string} */
+            status: 'CREATED' | 'CAPTURED' | 'EXPIRED';
+            /** @description Set once captured */
+            method: ('UPI' | 'CARD' | 'OTHER') | null;
+            gatewayOrderId: string;
+            /** @description Set once captured */
+            gatewayPaymentId: string | null;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            createdAt: string;
+            /** @description Capture time reported by the gateway; set once captured */
+            capturedAt: string | null;
+        };
+        /** @description The PDF is still being generated; retry shortly */
+        DocumentPending: {
+            /** @constant */
+            status: 'GENERATING';
+        };
+        Subscription: {
+            /**
+             * @description The tier in effect right now
+             * @enum {string}
+             */
+            plan: 'FREE' | 'PRO';
+            /**
+             * @description Derived from the paid periods and the clock: NONE = never paid, ACTIVE = a paid period covers now, EXPIRED = the latest paid period has ended
+             * @enum {string}
+             */
+            status: 'NONE' | 'ACTIVE' | 'EXPIRED';
+            /** @description The paid Pro period that covers now */
+            currentPeriod: components['schemas']['BillingPeriod'] | null;
+            /** @description End of the latest paid period; later than currentPeriod after early renewal */
+            paidThrough: string | null;
+            /**
+             * @description Price of one 30-day Pro period
+             * @example 299900
+             */
+            pricePaise: number;
+            limits: components['schemas']['PlanLimits'];
+            usage: components['schemas']['PlanUsage'];
+            features: components['schemas']['PlanFeatures'];
+            /** @description Null when no outbound webhook endpoint is saved */
+            webhookEndpoint: components['schemas']['WebhookEndpoint'] | null;
+        };
+        BillingPeriod: {
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description UTC instant in ISO 8601 format
+             * @example 2026-12-02T09:30:00.000Z
+             */
+            endsAt: string;
+        };
+        PlanLimits: {
+            /** @example 60 */
+            requestsPerMinute: number;
+            /** @example 7 */
+            bookingHorizonDays: number;
+            /**
+             * @description Null = unlimited
+             * @example 1
+             */
+            facilities: number | null;
+            /**
+             * @description Null = unlimited
+             * @example 4
+             */
+            activeDoorsPerFacility: number | null;
+        };
+        PlanUsage: {
+            facilities: number;
+            /** @description Active doors across all facilities */
+            activeDoors: number;
+        };
+        PlanFeatures: {
+            outboundWebhooks: boolean;
+            monthlyStatements: boolean;
+        };
+        WebhookEndpoint: {
+            /** Format: uri */
+            url: string;
+            /** @description True while a signing secret is stored; the secret is never read back */
+            hasSecret: boolean;
+        };
+        WebhookEndpointSecret: {
+            /** Format: uri */
+            url: string;
+            /** @description HMAC-SHA256 signing secret. Returned only in this response; every PUT rotates it */
+            secret: string;
+        };
+        WebhookAck: {
+            /** @constant */
+            received: true;
         };
         StreamTicket: {
             /**
@@ -2333,6 +2720,30 @@ export interface operations {
             401: components['responses']['Unauthenticated'];
             403: components['responses']['Forbidden'];
             404: components['responses']['NotFound'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    openQueueSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session opened */
+            204: {
+                headers: {
+                    /** @description Queue dashboard session, scoped to /admin/queues and unreadable by scripts */
+                    'Set-Cookie': string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
             429: components['responses']['RateLimited'];
             503: components['responses']['DependencyUnavailable'];
         };
@@ -3551,6 +3962,454 @@ export interface operations {
             403: components['responses']['Forbidden'];
             404: components['responses']['NotFound'];
             429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    getStatement: {
+        parameters: {
+            query: {
+                /** @description The carrier (for operators) or the operator (for carriers) */
+                counterpartyOrgId: string;
+                /** @description Calendar month in India time (YYYY-MM) */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presigned link */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['DownloadLink'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            /** @description No statement was generated for that month (`STATEMENT_NOT_FOUND`), or the counterparty is unknown to the caller (`NOT_FOUND`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    createPaymentCheckout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (a UUID works). Retrying with the same key and body replays the first response for 24 hours instead of acting twice. */
+                'Idempotency-Key': string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['PaymentCheckoutRequest'];
+            };
+        };
+        responses: {
+            /** @description Open order reused */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    /** @description Present when this is the stored response of an earlier request */
+                    'Idempotent-Replayed'?: 'true';
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Checkout'];
+                    };
+                };
+            };
+            /** @description New order created */
+            201: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    /** @description Present when this is the stored response of an earlier request */
+                    'Idempotent-Replayed'?: 'true';
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Checkout'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description Nothing is owed (`NOTHING_DUE`) or a new charge landed during checkout (`BALANCE_CHANGED`; call again for the new amount), or `REQUEST_IN_PROGRESS` while the same key still runs */
+            409: {
+                headers: {
+                    /** @description Seconds until a request is accepted */
+                    'Retry-After': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description The same `Idempotency-Key` was sent with a different body (`IDEMPOTENCY_KEY_REUSED`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    listPayments: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `nextCursor` of the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of payments */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['PaymentPage'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    getPaymentReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUIDv7 identifier (time-ordered) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presigned link */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['DownloadLink'];
+                    };
+                };
+            };
+            /** @description Still generating */
+            202: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['DocumentPending'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            404: components['responses']['NotFound'];
+            /** @description The payment is not captured yet (`INVALID_STATE`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    createSubscriptionCheckout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key (a UUID works). Retrying with the same key and body replays the first response for 24 hours instead of acting twice. */
+                'Idempotency-Key': string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['SubscriptionCheckoutRequest'];
+            };
+        };
+        responses: {
+            /** @description Open order reused */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    /** @description Present when this is the stored response of an earlier request */
+                    'Idempotent-Replayed'?: 'true';
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Checkout'];
+                    };
+                };
+            };
+            /** @description New order created */
+            201: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    /** @description Present when this is the stored response of an earlier request */
+                    'Idempotent-Replayed'?: 'true';
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Checkout'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            /** @description `REQUEST_IN_PROGRESS` while a request with the same key still runs */
+            409: {
+                headers: {
+                    /** @description Seconds until a request is accepted */
+                    'Retry-After': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            /** @description The same `Idempotency-Key` was sent with a different body (`IDEMPOTENCY_KEY_REUSED`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    getSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan and usage */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['Subscription'];
+                    };
+                };
+            };
+            401: components['responses']['Unauthenticated'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    setWebhookEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['WebhookEndpointRequest'];
+            };
+        };
+        responses: {
+            /** @description Saved; the secret is shown only now */
+            200: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['WebhookEndpointSecret'];
+                    };
+                };
+            };
+            400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
+            402: components['responses']['PaymentRequired'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    deleteWebhookEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Endpoint removed */
+            204: {
+                headers: {
+                    /** @description Requests allowed per 60-second window */
+                    'RateLimit-Limit': string;
+                    /** @description Requests left in the current window */
+                    'RateLimit-Remaining': string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components['responses']['Unauthenticated'];
+            402: components['responses']['PaymentRequired'];
+            403: components['responses']['Forbidden'];
+            429: components['responses']['RateLimited'];
+            503: components['responses']['DependencyUnavailable'];
+        };
+    };
+    receiveRazorpayWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Hex HMAC-SHA256 of the raw request body, keyed with the webhook secret */
+                'X-Razorpay-Signature': string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                'application/json': components['schemas']['RazorpayWebhookEvent'];
+            };
+        };
+        responses: {
+            /** @description Accepted, including duplicates and ignored event types */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        /** @constant */
+                        success: true;
+                        data: components['schemas']['WebhookAck'];
+                    };
+                };
+            };
+            /** @description Missing or invalid `X-Razorpay-Signature` (`VALIDATION_FAILED`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['ErrorEnvelope'];
+                };
+            };
             503: components['responses']['DependencyUnavailable'];
         };
     };

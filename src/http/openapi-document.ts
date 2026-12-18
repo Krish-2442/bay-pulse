@@ -13,6 +13,7 @@ import helmet from 'helmet';
 import { createDocument } from 'zod-openapi';
 
 import { appointmentsPaths } from './openapi/appointments.openapi.js';
+import { billingPaths } from './openapi/billing.openapi.js';
 import { facilitiesPaths } from './openapi/facilities.openapi.js';
 import { identityPaths } from './openapi/identity.openapi.js';
 import { ledgerPaths } from './openapi/ledger.openapi.js';
@@ -58,7 +59,10 @@ export const buildOpenApiDocument = () => {
             { name: 'Availability', description: 'Free-door counts per slot' },
             { name: 'Appointments', description: 'Booking, walk-ins, rescheduling and cancelling' },
             { name: 'Yard', description: 'Live Yard Board and gate-to-departure transitions' },
-            { name: 'Ledger', description: 'Carrier balances and double-entry ledger lines' },
+            { name: 'Ledger', description: 'Balances, ledger lines and monthly statements' },
+            { name: 'Payments', description: 'Carrier settlement checkouts, history and receipts' },
+            { name: 'Billing', description: 'Pro plan subscription and outbound webhook endpoint' },
+            { name: 'Webhooks', description: 'Signed calls from the payment gateway (no login)' },
             { name: 'Live updates', description: 'Single-use stream tickets and SSE streams' },
         ],
         components: {
@@ -72,6 +76,7 @@ export const buildOpenApiDocument = () => {
             ...facilitiesPaths,
             ...appointmentsPaths,
             ...ledgerPaths,
+            ...billingPaths,
             ...streamPaths,
         },
     });
