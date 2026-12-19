@@ -7,8 +7,7 @@ import { prisma } from './prisma-client.js';
 
 export type Tx = Prisma.TransactionClient;
 
-// Global lock order: each transaction locks these tiers left to right, every tier at most once and
-// in id order, so two transactions can never wait on each other in a cycle.
+// Always lock tables in this order (and rows by id) so two transactions can't deadlock
 export const LOCK_ORDER = [
     'organizations',
     'facilities',
@@ -32,7 +31,12 @@ const TRANSACTION_OPTIONS = {
 
 const logger = createLogger('db');
 
-const retryDelayMs = (): number => 10 + Math.floor(Math.random() * 41);
+const RETRY_JITTER_MIN_MS = 10;
+const RETRY_JITTER_MAX_MS = 50;
+
+const retryDelayMs = (): number =>
+    RETRY_JITTER_MIN_MS +
+    Math.floor(Math.random() * (RETRY_JITTER_MAX_MS - RETRY_JITTER_MIN_MS + 1));
 
 const createRowLocker = (tx: Tx): LockRows => {
     let lockedTier = -1;
@@ -51,7 +55,7 @@ const createRowLocker = (tx: Tx): LockRows => {
 
         lockedTier = tier;
 
-        // The sort runs below the row-lock step, so rows are locked in id order.
+        // ORDER BY id makes Postgres lock rows in deterministic id order
         const rows = await tx.$queryRaw<{ id: string }[]>`
             SELECT id FROM ${Prisma.raw(table)}
             WHERE id = ANY(${[...ids]}::uuid[])
@@ -65,6 +69,7 @@ const createRowLocker = (tx: Tx): LockRows => {
 
 // The callback may run more than once, so it must not call external services or publish events.
 export const withTx = async <T>(work: (tx: Tx, lock: LockRows) => Promise<T>): Promise<T> => {
+    // Loop exits via return, throw, or retry limit below
     for (let attempt = 1; ; attempt += 1) {
         try {
             return await prisma.$transaction(

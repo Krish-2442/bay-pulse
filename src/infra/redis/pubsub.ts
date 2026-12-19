@@ -119,9 +119,8 @@ const CHANNEL_PREFIX = channelPrefixFor(env.NODE_ENV);
 export const redisChannel = (channel: string): string => `${CHANNEL_PREFIX}${channel}`;
 
 /**
- * Dedicated connection: in subscriber mode (RESP2) Redis refuses every normal command, so the
- * shared client keeps serving caches, limits and tickets. lazyConnect: server.ts calls connect().
- * No autoResubscribe: after a reconnect every stream is ended and re-opened from a snapshot.
+ * Separate connection because a subscribed client can't run normal commands. server.ts connects it.
+ * No auto-resubscribe: on reconnect every stream is closed and reopens from a fresh snapshot.
  */
 export const subscriber = new Redis(env.REDIS_URL, {
     lazyConnect: true,

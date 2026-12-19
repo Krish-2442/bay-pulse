@@ -13,7 +13,9 @@ export type AuthFailureReason = 'SESSION_EXPIRED' | 'ORG_SUSPENDED';
 
 type HttpMethod = 'get' | 'post' | 'patch' | 'delete';
 
-// Every contract path that declares the given method, e.g. PathWith<'post'> includes '/api/v1/auth/login'
+// Helpers that read types out of the generated OpenAPI schema: PathWith<M> is every path that has
+// method M, JsonBodyOf is an operation's JSON request body, and SuccessDataOf is the `data` field
+// of its 2xx response
 type PathWith<M extends HttpMethod> = {
     [P in keyof paths]: paths[P][M] extends undefined ? never : P;
 }[keyof paths];

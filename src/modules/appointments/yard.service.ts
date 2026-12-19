@@ -7,7 +7,7 @@ import {
 } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type LockRows, type Tx } from '../../infra/db/tx.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { localDateOf } from '../../shared/facility-time.js';
 import { newId } from '../../shared/ids.js';
 import { invalidateAvailabilityDays } from '../facilities/availability.service.js';
@@ -66,8 +66,6 @@ interface YardOutcome<T> {
     change: AppointmentChangeType | null;
 }
 
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
-
 const doorRejected = (reason: string, message: string): AppError => {
     return new AppError('INVALID_STATE', message, 409, { reason });
 };
@@ -80,7 +78,7 @@ const findOperatorAppointment = async (
     const row = await findAppointmentRow(prisma, appointmentId);
 
     if (row === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     // Yard work belongs to the facility's operator only; the carrier is never a yard actor.
@@ -90,7 +88,7 @@ const findOperatorAppointment = async (
 };
 
 const lockYardState = async (tx: Tx, lock: LockRows, appointmentId: string): Promise<YardState> => {
-    // Tier 4: every status change on one appointment queues here.
+    // appointments row lock: every status change on one appointment queues here.
     await lock('appointments', [appointmentId]);
 
     // now() is this transaction's start time, so every time guard below uses one DB clock.
@@ -121,7 +119,7 @@ const lockYardState = async (tx: Tx, lock: LockRows, appointmentId: string): Pro
     const state = rows[0];
 
     if (state === undefined) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return state;
@@ -155,7 +153,6 @@ const recordEvent = async (
     actorUserId: string | null,
     details?: Prisma.InputJsonValue,
 ): Promise<string> => {
-    // newId() is monotonic within the process, so the audit trail sorts in the order written.
     const event = await tx.appointmentEvent.create({
         data: { id: newId(), appointmentId, eventType, actorUserId, details },
         select: { id: true },
@@ -168,14 +165,13 @@ const loadAppointment = async (tx: Tx, appointmentId: string): Promise<Appointme
     const row = await findAppointmentRow(tx, appointmentId);
 
     if (row === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return toAppointment(row);
 };
 
-// Post-commit only, in the locked order: cache deletes come first, so no reader can re-cache
-// the state from before the commit, then live events, so a client refetching on one reads fresh.
+// Runs after COMMIT: clear caches first so nothing re-caches stale rows, then publish live events
 const afterCommit = async <T>(appointmentId: string, outcome: YardOutcome<T>): Promise<T> => {
     const { state } = outcome;
     const date = localDateOf(state.startsAt, state.timezone);
@@ -332,7 +328,7 @@ export const moveToDoor = async (
     });
 
     if (target === null || target.facilityId !== current.facilityId) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     if (body.dockDoorId === current.dockDoorId) {
@@ -340,7 +336,7 @@ export const moveToDoor = async (
     }
 
     const outcome = await withTx(async (tx, lock): Promise<YardOutcome<Appointment>> => {
-        // Tier 3 before tier 4: both doors in one call (sorted by id), then the appointment.
+        // dock_doors before appointments: both doors in one call (sorted by id), then the appointment.
         await lock('dock_doors', [current.dockDoorId, body.dockDoorId]);
 
         const door = await tx.dockDoor.findUnique({
@@ -364,8 +360,8 @@ export const moveToDoor = async (
             throw doorRejected('DOOR_TYPE_MISMATCH', 'The target door is of another type');
         }
 
-        // Final guards: appointments_no_overlap_per_door (23P01 → 409 SLOT_UNAVAILABLE) for the
-        // booked time, one_truck_at_each_door (23505 → 409 DOOR_OCCUPIED) for a docked truck.
+        // DB constraints are the final guard: overlap -> 409 SLOT_UNAVAILABLE,
+        // a truck already docked there -> 409 DOOR_OCCUPIED
         await tx.appointment.updateMany({
             where: { id: appointmentId, status: state.status, dockDoorId: state.dockDoorId },
             data: { dockDoorId: body.dockDoorId },

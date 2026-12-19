@@ -12,7 +12,7 @@ import {
     type MessageListener,
 } from '../../infra/redis/pubsub.js';
 import { redis } from '../../infra/redis/redis-client.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
 import { assertAvailabilityAccess } from '../facilities/availability.service.js';
 import { findOperatorOrgId } from '../facilities/facilities.service.js';
@@ -79,8 +79,6 @@ export const ticketKey = (ticket: string): string => `sse_ticket:${ticket}`;
 /** 256 random bits: unguessable, and base64url is URL-safe without any encoding. */
 export const newStreamTicket = (): string => randomBytes(32).toString('base64url');
 
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
-
 const forbidden = (): AppError => {
     return new AppError('FORBIDDEN', 'Your role does not allow this action', 403);
 };
@@ -102,7 +100,7 @@ const yardTicketChannel = async (auth: AccessClaims, facilityId: string): Promis
     const operatorOrgId = await findOperatorOrgId(facilityId);
 
     if (operatorOrgId === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     // Another operator's facility answers exactly like a missing one.

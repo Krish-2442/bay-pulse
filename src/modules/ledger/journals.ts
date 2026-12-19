@@ -30,7 +30,6 @@ export const postJournal = async (tx: Tx, eventId: string, lines: JournalLine[])
         return;
     }
 
-    // newId() is monotonic within the process, so the ledger lists lines in the order written.
     await tx.ledgerEntry.createMany({
         data: postable.map((line) => ({ id: newId(), eventId, ...line })),
     });
