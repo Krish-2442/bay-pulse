@@ -23,4 +23,19 @@ describe('loadEnv', () => {
 
         expect(() => loadEnv(production)).toThrow(/JWT_ACCESS_SECRET/);
     });
+
+    it('uses the stub gateway by default and refuses it in production', () => {
+        const { PAYMENT_GATEWAY: _omitted, ...withoutGateway } = process.env;
+
+        expect(loadEnv(withoutGateway).PAYMENT_GATEWAY).toBe('stub');
+        expect(() => loadEnv({ ...process.env, NODE_ENV: 'production' })).toThrow(
+            /PAYMENT_GATEWAY/,
+        );
+    });
+
+    it('refuses the razorpay gateway with template keys', () => {
+        const razorpay = { ...process.env, PAYMENT_GATEWAY: 'razorpay' };
+
+        expect(() => loadEnv(razorpay)).toThrow(/RAZORPAY_KEY_SECRET/);
+    });
 });
