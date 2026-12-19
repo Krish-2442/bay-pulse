@@ -1,6 +1,6 @@
 import { AppointmentStatus } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
-import { AppError } from '../../shared/app-error.js';
+import { resourceNotFound } from '../../shared/app-error.js';
 import { localDayBounds } from '../../shared/facility-time.js';
 import { assertTenantAccess } from '../identity/auth.middleware.js';
 import type { AccessClaims } from '../identity/token.service.js';
@@ -29,8 +29,6 @@ interface BoardAppointmentRow {
     checkedInAt: Date | null;
     detentionStartsAt: Date | null;
 }
-
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
 
 const loadBoardFacility = async (facilityId: string): Promise<BoardFacility | null> => {
     const rows = await prisma.$queryRaw<BoardFacility[]>`
@@ -107,7 +105,7 @@ export const getYardBoard = async (
     const facility = await loadBoardFacility(facilityId);
 
     if (facility === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertTenantAccess(auth, [facility.operatorOrgId], 'read');

@@ -14,8 +14,7 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-    # Branch protection requires the check named "Verify BayPulse". Never rename this job;
-    # later steps (lint, typecheck, tests) are added to it instead of adding new required jobs.
+    # Branch protection requires this job name ("Verify BayPulse"), so add new checks as steps here instead of new jobs.
     ci:
         name: Verify BayPulse
         runs-on: ubuntu-latest

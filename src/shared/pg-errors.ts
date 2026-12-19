@@ -68,7 +68,7 @@ const CONSTRAINT_RULES: readonly ConstraintRule[] = [
     },
 ];
 
-const STATE_RULES: Readonly<Partial<Record<string, ErrorRule>>> = {
+const STATE_RULES: Record<string, ErrorRule | undefined> = {
     [SqlState.CHECK_VIOLATION]: {
         code: 'VALIDATION_FAILED',
         statusCode: 422,
@@ -86,13 +86,13 @@ const STATE_RULES: Readonly<Partial<Record<string, ErrorRule>>> = {
     },
 };
 
-const RETRYABLE_STATES: ReadonlySet<string> = new Set([
+const RETRYABLE_STATES: Set<string> = new Set([
     SqlState.DEADLOCK_DETECTED,
     SqlState.SERIALIZATION_FAILURE,
 ]);
 
 // Contention, timeouts and lost connections are transient, so the client may retry the request.
-const UNAVAILABLE_STATES: ReadonlySet<string> = new Set([
+const UNAVAILABLE_STATES: Set<string> = new Set([
     SqlState.DEADLOCK_DETECTED,
     SqlState.SERIALIZATION_FAILURE,
     SqlState.LOCK_NOT_AVAILABLE,
@@ -101,7 +101,7 @@ const UNAVAILABLE_STATES: ReadonlySet<string> = new Set([
     SqlState.ADMIN_SHUTDOWN,
 ]);
 
-const UNAVAILABLE_KINDS: ReadonlySet<string> = new Set([
+const UNAVAILABLE_KINDS: Set<string> = new Set([
     'DatabaseNotReachable',
     'ConnectionClosed',
     'SocketTimeout',
@@ -113,12 +113,12 @@ const isObject = (value: unknown): value is ErrorShape =>
 const asString = (value: unknown): string | undefined =>
     typeof value === 'string' ? value : undefined;
 
-const constraintIn = (message: string | undefined): string | undefined =>
+const constraintFromMessage = (message: string | undefined): string | undefined =>
     message === undefined ? undefined : CONSTRAINT_NAME.exec(message)?.[1];
 
 // Prisma 7 surfaces driver errors in two shapes: wrapped in a known request error for a failed
 // statement (meta.driverAdapterError), and bare when COMMIT fails on a deferred trigger.
-const adapterCauseOf = (error: ErrorShape): ErrorShape | undefined => {
+const getAdapterCause = (error: ErrorShape): ErrorShape | undefined => {
     if (error.name === 'DriverAdapterError' && isObject(error.cause)) {
         return error.cause;
     }
@@ -128,38 +128,42 @@ const adapterCauseOf = (error: ErrorShape): ErrorShape | undefined => {
     return isObject(wrapped) && isObject(wrapped.cause) ? wrapped.cause : undefined;
 };
 
-const fromAdapterCause = (cause: ErrorShape): DatabaseErrorInfo => {
+const readAdapterCause = (cause: ErrorShape): DatabaseErrorInfo => {
     const sqlState = asString(cause.originalCode) ?? asString(cause.code);
     const index = isObject(cause.constraint) ? asString(cause.constraint.index) : undefined;
     const message = asString(cause.originalMessage) ?? asString(cause.message);
 
-    return { sqlState, kind: asString(cause.kind), constraint: index ?? constraintIn(message) };
+    return {
+        sqlState,
+        kind: asString(cause.kind),
+        constraint: index ?? constraintFromMessage(message),
+    };
 };
 
 // node-postgres DatabaseError, raised by code that queries the pool directly.
-const fromPgError = (error: ErrorShape): DatabaseErrorInfo | undefined => {
+const readPgError = (error: ErrorShape): DatabaseErrorInfo | undefined => {
     const code = asString(error.code);
 
     if (code === undefined || !SQLSTATE_FORMAT.test(code) || typeof error.severity !== 'string') {
         return undefined;
     }
 
-    const constraint = asString(error.constraint) ?? constraintIn(asString(error.message));
+    const constraint = asString(error.constraint) ?? constraintFromMessage(asString(error.message));
 
     return { sqlState: code, constraint };
 };
 
-const isTransient = ({ sqlState = '', kind = '' }: DatabaseErrorInfo): boolean =>
-    UNAVAILABLE_STATES.has(sqlState) || UNAVAILABLE_KINDS.has(kind);
+const isTransient = (info: DatabaseErrorInfo): boolean =>
+    UNAVAILABLE_STATES.has(info.sqlState ?? '') || UNAVAILABLE_KINDS.has(info.kind ?? '');
 
 export const readDatabaseError = (error: unknown): DatabaseErrorInfo | undefined => {
     if (!isObject(error)) {
         return undefined;
     }
 
-    const cause = adapterCauseOf(error);
+    const cause = getAdapterCause(error);
 
-    return cause ? fromAdapterCause(cause) : fromPgError(error);
+    return cause ? readAdapterCause(cause) : readPgError(error);
 };
 
 export const isRetryableTransactionError = (error: unknown): boolean => {

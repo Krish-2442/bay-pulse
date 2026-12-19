@@ -45,3 +45,6 @@ export class AppError extends Error {
         this.details = details;
     }
 }
+
+export const resourceNotFound = (): AppError =>
+    new AppError('NOT_FOUND', 'Resource not found', 404);

@@ -5,22 +5,16 @@ import { env } from '../../config/env.js';
 import { createLogger } from '../../shared/logger.js';
 import { withTimeout } from '../../shared/timeout.js';
 
-export type QueueName =
-    | 'appointment-timers'
-    | 'billing-timers'
-    | 'emails'
-    | 'documents'
-    | 'maintenance'
-    | 'dead-letter';
-
-export const QUEUE_NAMES: readonly QueueName[] = [
+export const QUEUE_NAMES = [
     'appointment-timers',
     'billing-timers',
     'emails',
     'documents',
     'maintenance',
     'dead-letter',
-];
+] as const;
+
+export type QueueName = (typeof QUEUE_NAMES)[number];
 
 export const ENQUEUE_TIMEOUT_MS = 1_000;
 

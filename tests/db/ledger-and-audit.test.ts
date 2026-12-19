@@ -36,7 +36,7 @@ describe('ledger_journal_must_balance (deferred to COMMIT)', () => {
             await tx.appointmentEvent.create({
                 data: { id: eventId, appointmentId, eventType: 'COMPLETED' },
             });
-            // Lumper charge and detention credit net on one COMPLETED journal (rule 5.5).
+            // Lumper charge and detention credit net on one COMPLETED journal.
             await postLine(tx, eventId, 'CARRIER_RECEIVABLE', 'DEBIT', 30_000);
             await postLine(tx, eventId, 'LUMPER_REVENUE', 'CREDIT', 30_000);
             await postLine(tx, eventId, 'DETENTION_EXPENSE', 'DEBIT', 50_000);

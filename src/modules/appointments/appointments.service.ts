@@ -11,7 +11,7 @@ import {
 import { idSchema } from '../../http/openapi/common.openapi.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import type { Tx } from '../../infra/db/tx.js';
-import { AppError } from '../../shared/app-error.js';
+import { resourceNotFound } from '../../shared/app-error.js';
 import type { OperatorOrgResolver } from '../billing/entitlements.middleware.js';
 import { assertTenantAccess, type AccessMode } from '../identity/auth.middleware.js';
 import type { AccessClaims } from '../identity/token.service.js';
@@ -76,8 +76,6 @@ const APPOINTMENT_SELECT = Prisma.sql`
       JOIN organizations c ON c.id = a.carrier_org_id
 `;
 
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
-
 export const toAppointment = (row: AppointmentRow): Appointment => {
     return {
         id: row.id,
@@ -127,7 +125,7 @@ export const resolveAppointmentOperator: OperatorOrgResolver = async (req: Reque
     const parsed = idSchema.safeParse(req.params.id);
 
     if (!parsed.success) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     const appointment = await prisma.appointment.findUnique({
@@ -136,7 +134,7 @@ export const resolveAppointmentOperator: OperatorOrgResolver = async (req: Reque
     });
 
     if (appointment === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return appointment.dockDoor.facility.organizationId;
@@ -146,7 +144,7 @@ export const getAppointment = async (auth: AccessClaims, id: string): Promise<Ap
     const row = await findAppointmentRow(prisma, id);
 
     if (row === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertAppointmentAccess(auth, row, 'read');
@@ -215,7 +213,7 @@ export const listAppointmentEvents = async (
     const row = await findAppointmentRow(prisma, id);
 
     if (row === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertAppointmentAccess(auth, row, 'read');

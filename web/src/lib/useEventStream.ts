@@ -120,7 +120,7 @@ export function useEventStream({
             return undefined;
         }
 
-        // Typed non-null, so the hoisted functions below never see the pre-check type
+        // Non-null local copy so TypeScript keeps the narrowed type inside the inner handlers below
         const streamTarget: StreamTarget = builtTarget;
         let stopped = false;
         let source: EventSource | null = null;

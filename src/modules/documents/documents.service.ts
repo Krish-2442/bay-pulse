@@ -8,7 +8,7 @@ import { gatePassJobId, receiptJobId } from '../../infra/queue/job-ids.js';
 import { ENQUEUE_TIMEOUT_MS, enqueue, getQueue } from '../../infra/queue/queues.js';
 import { presignGetPdf } from '../../infra/storage/presign.js';
 import { objectExists } from '../../infra/storage/s3-client.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
 import { withTimeout } from '../../shared/timeout.js';
 import {
@@ -68,8 +68,6 @@ export interface GatePassSource {
 }
 
 const logger = createLogger('documents');
-
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
 
 export const isGatePassStatus = (status: AppointmentStatus): boolean => {
     return GATE_PASS_STATUSES.includes(status);
@@ -214,7 +212,7 @@ export const getGatePassDownload = async (
     const row = await findAppointmentRow(prisma, appointmentId);
 
     if (row === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     // Another tenant's appointment answers 404 like a missing one, so ids never leak.
