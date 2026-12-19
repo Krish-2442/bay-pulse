@@ -4,21 +4,31 @@ import { z } from 'zod';
 
 import { env } from '../../config/env.js';
 import { putPdf } from '../../infra/storage/s3-client.js';
-import { gatePassFilename, gatePassObjectKey } from './document-keys.js';
+import {
+    gatePassFilename,
+    gatePassObjectKey,
+    receiptFilename,
+    receiptObjectKey,
+} from './document-keys.js';
 import {
     buildGatePassInput,
     findLatestGatePassEventId,
     GATE_PASS_JOB,
     isGatePassStatus,
     loadGatePassSource,
+    RECEIPT_JOB,
     type GatePassJobData,
+    type ReceiptJobData,
 } from './documents.service.js';
 import { renderGatePass } from './gate-pass.pdf.js';
 import { DocumentInputError } from './pdf-text.js';
+import { buildReceiptInput, loadReceiptSource, loadReceivableLines } from './receipt-source.js';
+import { renderReceipt } from './receipt.pdf.js';
 
 const DOCUMENT_CONCURRENCY = 2;
 
 const gatePassDataSchema = z.object({ appointmentId: z.uuid(), eventId: z.uuid() });
+const receiptDataSchema = z.object({ paymentId: z.uuid() });
 
 /**
  * Renders and stores one version of a gate pass. Re-reads the database first: a pass replaced
@@ -65,19 +75,57 @@ export const runGatePassJob = async (data: GatePassJobData): Promise<string> => 
     return `uploaded ${key}`;
 };
 
-export const processDocumentJob = async (job: Job): Promise<string> => {
-    if (job.name !== GATE_PASS_JOB) {
-        throw new UnrecoverableError(`Unknown document job "${job.name}"`);
+/** Renders and stores the receipt of one captured settlement payment. */
+export const runReceiptJob = async (data: ReceiptJobData): Promise<string> => {
+    const source = await loadReceiptSource(data.paymentId);
+
+    if (source === null) {
+        throw new UnrecoverableError(`Payment ${data.paymentId} is not a settlement payment`);
     }
 
-    // Job data is JSON from Redis (Bull Board can add jobs by hand); bad data never heals.
-    const parsed = gatePassDataSchema.safeParse(job.data);
+    if (source.captureEventId === null || source.captureEventAt === null) {
+        throw new UnrecoverableError(`Payment ${data.paymentId} is not captured`);
+    }
+
+    const lines = await loadReceivableLines(source, source.captureEventId, source.captureEventAt);
+    let pdf: Buffer;
+
+    try {
+        pdf = await renderReceipt(buildReceiptInput(source, lines));
+    } catch (error) {
+        if (error instanceof DocumentInputError) {
+            throw new UnrecoverableError(`Receipt input rejected: ${error.message}`);
+        }
+
+        throw error;
+    }
+
+    const key = receiptObjectKey(data.paymentId);
+    await putPdf(key, pdf, receiptFilename(data.paymentId));
+
+    return `uploaded ${key}`;
+};
+
+// Job data is JSON from Redis (Bull Board can add jobs by hand); bad data never heals.
+const parseJobData = <T>(schema: z.ZodType<T>, job: Job): T => {
+    const parsed = schema.safeParse(job.data);
 
     if (!parsed.success) {
         throw new UnrecoverableError(`Job ${job.id} has invalid data: ${parsed.error.message}`);
     }
 
-    return runGatePassJob(parsed.data);
+    return parsed.data;
+};
+
+export const processDocumentJob = async (job: Job): Promise<string> => {
+    switch (job.name) {
+        case GATE_PASS_JOB:
+            return runGatePassJob(parseJobData(gatePassDataSchema, job));
+        case RECEIPT_JOB:
+            return runReceiptJob(parseJobData(receiptDataSchema, job));
+        default:
+            throw new UnrecoverableError(`Unknown document job "${job.name}"`);
+    }
 };
 
 // Rendering is CPU work on the event loop, so two at a time keeps a 1 GB host responsive.

@@ -24,3 +24,16 @@ export const gatePassFilename = (appointmentId: string): string => {
 
     return `gate-pass-${appointmentId}.pdf`;
 };
+
+/** A capture is final, so one receipt per payment and no version in the key. */
+export const receiptObjectKey = (paymentId: string): string => {
+    assertUuid(paymentId, 'paymentId');
+
+    return `receipts/${paymentId}.pdf`;
+};
+
+export const receiptFilename = (paymentId: string): string => {
+    assertUuid(paymentId, 'paymentId');
+
+    return `receipt-${paymentId}.pdf`;
+};

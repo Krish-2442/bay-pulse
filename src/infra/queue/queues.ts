@@ -6,10 +6,16 @@ import { createLogger } from '../../shared/logger.js';
 import { withTimeout } from '../../shared/timeout.js';
 
 export type QueueName =
-    'appointment-timers' | 'emails' | 'documents' | 'maintenance' | 'dead-letter';
+    | 'appointment-timers'
+    | 'billing-timers'
+    | 'emails'
+    | 'documents'
+    | 'maintenance'
+    | 'dead-letter';
 
 export const QUEUE_NAMES: readonly QueueName[] = [
     'appointment-timers',
+    'billing-timers',
     'emails',
     'documents',
     'maintenance',
@@ -28,6 +34,7 @@ const queues = new Map<QueueName, Queue>();
 const defaultJobOptionsFor = (name: QueueName): JobsOptions => {
     switch (name) {
         case 'appointment-timers':
+        case 'billing-timers':
         case 'emails':
             return {
                 attempts: 5,

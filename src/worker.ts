@@ -16,6 +16,7 @@ import {
     createMaintenanceWorker,
     scheduleNoShowSweeper,
 } from './modules/appointments/appointments.worker.js';
+import { createBillingTimersWorker } from './modules/billing/billing.worker.js';
 import { createDocumentsWorker } from './modules/documents/documents.worker.js';
 import { createLogger } from './shared/logger.js';
 
@@ -35,6 +36,7 @@ const connection = createWorkerConnection();
 const workers: Worker[] = [
     createEmailWorker(connection),
     createAppointmentTimersWorker(connection),
+    createBillingTimersWorker(connection),
     createDocumentsWorker(connection),
     createMaintenanceWorker(connection),
 ];
