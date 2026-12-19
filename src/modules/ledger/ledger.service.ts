@@ -2,7 +2,7 @@ import { OrgType, UserRole } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import type { Tx } from '../../infra/db/tx.js';
 import { redis } from '../../infra/redis/redis-client.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
 import type { AccessClaims } from '../identity/token.service.js';
 import type {
@@ -45,8 +45,6 @@ interface LedgerRow {
     direction: LedgerEntry['direction'];
     amountPaise: number;
 }
-
-type CachedBalances = { outcome: 'read'; values: (number | null)[] } | { outcome: 'unavailable' };
 
 export const BALANCE_TTL_SECONDS = 300;
 
@@ -133,13 +131,14 @@ const parseCachedPaise = (raw: string | null): number | null => {
     return Number.isSafeInteger(value) ? value : null;
 };
 
-const readCachedBalances = async (keys: string[]): Promise<CachedBalances> => {
+// null means Redis is unreachable, not a miss; misses are null entries inside the array
+const readCachedBalances = async (keys: string[]): Promise<(number | null)[] | null> => {
     try {
         const raw = await redis.mget(...keys);
-        return { outcome: 'read', values: raw.map(parseCachedPaise) };
+        return raw.map(parseCachedPaise);
     } catch (error) {
         logger.warn({ err: error }, 'Balance cache unreachable; summing in PostgreSQL');
-        return { outcome: 'unavailable' };
+        return null;
     }
 };
 
@@ -214,8 +213,7 @@ export const listBalances = async (auth: AccessClaims): Promise<BalanceList> => 
 
     const keys = pairs.map((pair) => balanceKey(pair.operatorOrgId, pair.carrierOrgId));
     const cached = await readCachedBalances(keys);
-    const hits: (number | null)[] =
-        cached.outcome === 'read' ? cached.values : keys.map(() => null);
+    const hits = cached ?? keys.map(() => null);
 
     const missing = pairs.filter((_pair, index) => (hits[index] ?? null) === null);
     const computed = await sumBalances(missing);
@@ -228,7 +226,7 @@ export const listBalances = async (auth: AccessClaims): Promise<BalanceList> => 
 
     // Skipped while Redis is unreachable. A read that raced a journal commit can re-cache the
     // old sum; the TTL bounds that window.
-    if (cached.outcome === 'read') {
+    if (cached !== null) {
         await writeCachedBalances(fresh);
     }
 
@@ -247,8 +245,6 @@ const missingCarrierFilter = (): AppError => {
     return new AppError('VALIDATION_FAILED', 'Invalid request input', 400, { issues: [issue] });
 };
 
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
-
 const resolveLedgerScope = async (
     auth: AccessClaims,
     carrierOrgId: string | undefined,
@@ -260,7 +256,7 @@ const resolveLedgerScope = async (
     // Carriers read their own lines at every operator; any other carrier id looks missing.
     if (auth.role === UserRole.CARRIER_DISPATCHER) {
         if (carrierOrgId !== undefined && carrierOrgId !== auth.orgId) {
-            throw notFound();
+            throw resourceNotFound();
         }
 
         return { operatorOrgId: null, carrierOrgId: auth.orgId };
@@ -276,7 +272,7 @@ const resolveLedgerScope = async (
     });
 
     if (carrier === null || carrier.type !== OrgType.CARRIER) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return { operatorOrgId: auth.orgId, carrierOrgId };

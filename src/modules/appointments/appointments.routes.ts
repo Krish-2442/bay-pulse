@@ -24,10 +24,11 @@ import {
 } from './appointments.validation.js';
 
 /**
- * Mounted under /api/v1. Every write follows the locked chain: requireAuth → rate limit →
- * requireRole → idempotency (book, walk-in, reschedule) → validate → controller. Carriers spend
- * the per-(carrier, operator) budget; staff spend their organization's budget. Yard steps
- * (check-in, at-door, complete, move, pallets, waive-fee) are operator staff only.
+ * Mounted under /api/v1. Each route runs requireAuth → rate limit → role check → validate →
+ * controller, with idempotency between the role check and validate on book, walk-in and
+ * reschedule only. Book and reschedule spend the per-(carrier, operator) budget; every other
+ * route uses the caller's budget. Yard steps (check-in, at-door, complete, move, pallets) are
+ * operator staff only, and waive-fee is operator admin only.
  */
 export const createAppointmentsRouter = (): Router => {
     const router = Router();

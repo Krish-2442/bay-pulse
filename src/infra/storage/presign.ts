@@ -17,11 +17,8 @@ export interface PresignedDownload {
     expiresAt: Date;
 }
 
-/**
- * Never sends a request: signing is local maths over method, host, path and query. Because the
- * Host is signed, this client uses the address the browser reaches (localhost:4566), not the
- * container-internal one (floci:4566) that uploads go to.
- */
+// Signing is local and the Host header is part of the signature, so this client uses the public
+// endpoint the browser hits (localhost:4566), not the internal one uploads use (floci:4566)
 const signingClient = new S3Client(
     buildS3ClientConfig(s3SettingsFor(env.S3_PUBLIC_ENDPOINT ?? env.AWS_ENDPOINT_URL)),
 );

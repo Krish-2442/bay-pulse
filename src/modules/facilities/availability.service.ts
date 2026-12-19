@@ -1,7 +1,7 @@
 import { OrgStatus, UserRole, type DoorType } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { redis } from '../../infra/redis/redis-client.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import {
     addCalendarDays,
     buildSlotGrid,
@@ -55,8 +55,6 @@ export const availabilityKey = (facilityId: string, date: string, doorType: Door
     return `avail:${facilityId}:${date}:${doorType}`;
 };
 
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
-
 const loadSchedule = async (facilityId: string): Promise<FacilitySchedule | null> => {
     const rows = await prisma.$queryRaw<FacilitySchedule[]>`
         SELECT f.id,
@@ -83,7 +81,7 @@ const loadSchedule = async (facilityId: string): Promise<FacilitySchedule | null
 const assertCanView = (auth: AccessClaims, schedule: FacilitySchedule): void => {
     if (auth.role === UserRole.CARRIER_DISPATCHER) {
         if (schedule.operatorStatus === OrgStatus.SUSPENDED) {
-            throw notFound();
+            throw resourceNotFound();
         }
 
         return;
@@ -100,7 +98,7 @@ export const assertAvailabilityAccess = async (
     const schedule = await loadSchedule(facilityId);
 
     if (schedule === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertCanView(auth, schedule);
@@ -244,7 +242,7 @@ export const getAvailability = async (
     const schedule = await loadSchedule(facilityId);
 
     if (schedule === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertCanView(auth, schedule);
@@ -253,7 +251,7 @@ export const getAvailability = async (
     const operator = await getEntitlements(schedule.operatorOrgId);
 
     if (operator === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     const horizonDays = operator.limits.bookingHorizonDays;

@@ -54,8 +54,8 @@ export const sha256Hex = (value: string): string => {
 
 const accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
 
-// Fingerprint of the signing secret. A secret rotation changes it, so verification can pick the
-// right key by kid while old and new tokens are both in circulation.
+// Short fingerprint of the current signing secret sent as kid; rotating the secret invalidates
+// existing access tokens (multi-key rotation would need a kid -> key map here)
 const ACCESS_KEY_ID = sha256Hex(env.JWT_ACCESS_SECRET).slice(0, 16);
 
 const accessClaimsSchema = z.object({

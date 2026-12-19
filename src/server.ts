@@ -1,4 +1,4 @@
-// Must stay the first import so BigInt serialization exists before any other module runs.
+// Keep first: BigInt JSON support must exist before any other module loads
 import './shared/bigint-json.js';
 
 import { createServer, type Server } from 'node:http';
@@ -25,7 +25,7 @@ redis.on('error', (error) => logger.warn({ err: error }, 'Redis connection error
 redis.on('ready', () => logger.info('Redis connection ready'));
 subscriber.on('error', (error) => logger.warn({ err: error }, 'Redis subscriber connection error'));
 
-// A failed first attempt is already logged by the error listener and retried by ioredis.
+// Errors are logged by the listeners above and ioredis keeps retrying
 redis.connect().catch(() => undefined);
 subscriber.connect().catch(() => undefined);
 
@@ -57,25 +57,22 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     draining = true;
     logger.info({ signal }, 'Shutdown started: readiness failing, draining in-flight requests');
 
-    // Last resort if a dependency hangs on close; unref so the timer never holds the process open.
+    // Backstop if a close hangs; unref so the timer alone can't keep the process alive
     const forcedExit = setTimeout(() => {
         logger.fatal('Shutdown exceeded 30 s, forcing exit');
         process.exit(1);
     }, FORCED_EXIT_MS);
     forcedExit.unref();
 
-    // close() refuses new connections at once, but resolves only when every connection has ended.
     const drained = closeServer(server, DRAIN_TIMEOUT_MS);
 
-    // An event stream never ends on its own: each one gets `retry: 3000` and is closed now, so the
-    // browser reconnects to a healthy instance instead of holding the drain for 25 s.
+    // SSE streams never end on their own, so close them now and let browsers reconnect elsewhere
     const endedStreams = stopAcceptingStreams();
     logger.info({ endedStreams }, 'Live streams told to reconnect');
 
     await drained;
-    // In-flight requests have drained, so no send is still using a pooled SMTP connection.
+    // Only after the drain, so no request is still sending mail or adding jobs
     closeMailer();
-    // After the drain, so no request is still adding a job on the shared producer connection.
     await closeQueues();
     await Promise.allSettled([closeDatabase(), closeRedis(), closeSubscriber()]);
 
@@ -90,10 +87,10 @@ server.on('error', (error) => {
 
 server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, nodeEnv: env.NODE_ENV }, 'API listening');
-    // Never fatal: a mail outage must not stop bookings; it only makes email-sending routes 503.
+    // Not fatal: a mail outage only makes email routes 503
     void verifyMailer();
 });
 
-// npm and tsx relay Ctrl+C, so a second signal can arrive mid-drain; the draining guard ignores it.
+// npm/tsx can relay a second Ctrl+C mid-drain; the draining flag ignores it
 process.on('SIGTERM', (signal) => void shutdown(signal));
 process.on('SIGINT', (signal) => void shutdown(signal));
