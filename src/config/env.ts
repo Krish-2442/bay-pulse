@@ -49,6 +49,7 @@ const envShape = z.object({
     GITHUB_CLIENT_ID: z.string().min(1),
     GITHUB_CLIENT_SECRET: z.string().min(1),
 
+    PAYMENT_GATEWAY: z.enum(['stub', 'razorpay']).default('stub'),
     RAZORPAY_KEY_ID: z.string().startsWith('rzp_'),
     RAZORPAY_KEY_SECRET: z.string().min(1),
     RAZORPAY_WEBHOOK_SECRET: z.string().min(16),
@@ -69,8 +70,23 @@ const envShape = z.object({
 });
 
 const envSchema = envShape.superRefine((env, ctx) => {
+    // A real gateway with template keys would fail on the first checkout; refuse it at boot instead.
+    if (env.PAYMENT_GATEWAY === 'razorpay') {
+        for (const key of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'] as const) {
+            if (TEMPLATE_VALUE.test(env[key])) {
+                const message = 'the razorpay gateway needs real Test Mode keys';
+                ctx.addIssue({ code: 'custom', path: [key], message });
+            }
+        }
+    }
+
     if (env.NODE_ENV !== 'production') {
         return;
+    }
+
+    if (env.PAYMENT_GATEWAY === 'stub') {
+        const message = 'the stub gateway never takes real payments';
+        ctx.addIssue({ code: 'custom', path: ['PAYMENT_GATEWAY'], message });
     }
 
     for (const key of GUARDED_SECRETS) {

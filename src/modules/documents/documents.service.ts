@@ -4,7 +4,7 @@ import {
     type DoorType,
 } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
-import { gatePassJobId } from '../../infra/queue/job-ids.js';
+import { gatePassJobId, receiptJobId } from '../../infra/queue/job-ids.js';
 import { ENQUEUE_TIMEOUT_MS, enqueue, getQueue } from '../../infra/queue/queues.js';
 import { presignGetPdf } from '../../infra/storage/presign.js';
 import { objectExists } from '../../infra/storage/s3-client.js';
@@ -21,6 +21,12 @@ import type { GatePassInput, GatePassReason } from './gate-pass.pdf.js';
 
 export const GATE_PASS_JOB = 'gate-pass';
 export const GATE_PASS_LINK_TTL_SECONDS = 900;
+export const RECEIPT_JOB = 'receipt';
+export const RECEIPT_LINK_TTL_SECONDS = 900;
+
+export interface ReceiptJobData {
+    paymentId: string;
+}
 
 /** The events that change what is printed on a pass, so each one issues a new version. */
 export const GATE_PASS_EVENT_TYPES: AppointmentEventType[] = [
@@ -160,20 +166,39 @@ export const queueLatestGatePass = async (appointmentId: string): Promise<void> 
  * Self-heal for a missing PDF. add() is ignored while BullMQ still holds the id: fine when the
  * job is waiting or running, but a retained failed job would never run again, so it is retried.
  */
-const requestGatePass = async (data: GatePassJobData): Promise<void> => {
-    const jobId = gatePassJobId(data.eventId);
+const requestDocument = async (jobName: string, data: object, jobId: string): Promise<void> => {
     const existing = await withTimeout(
         getQueue('documents').getJob(jobId),
         ENQUEUE_TIMEOUT_MS,
-        'find gate pass job',
+        `find ${jobName} job`,
     );
 
     if (existing !== undefined && (await existing.isFailed())) {
-        await withTimeout(existing.retry('failed'), ENQUEUE_TIMEOUT_MS, 'retry gate pass job');
+        await withTimeout(existing.retry('failed'), ENQUEUE_TIMEOUT_MS, `retry ${jobName} job`);
         return;
     }
 
-    await enqueue('documents', GATE_PASS_JOB, data, { jobId });
+    await enqueue('documents', jobName, data, { jobId });
+};
+
+const requestGatePass = async (data: GatePassJobData): Promise<void> => {
+    await requestDocument(GATE_PASS_JOB, data, gatePassJobId(data.eventId));
+};
+
+/** Post-commit hook for a capture; a lost job self-heals on the first receipt download. */
+export const queueReceipt = async (paymentId: string): Promise<void> => {
+    try {
+        const data: ReceiptJobData = { paymentId };
+        await enqueue('documents', RECEIPT_JOB, data, { jobId: receiptJobId(paymentId) });
+    } catch (error) {
+        logger.warn({ err: error, paymentId }, 'Receipt not queued after commit');
+    }
+};
+
+/** Same self-heal as the gate pass; throws so the download route can answer 503. */
+export const requestReceipt = async (paymentId: string): Promise<void> => {
+    const data: ReceiptJobData = { paymentId };
+    await requestDocument(RECEIPT_JOB, data, receiptJobId(paymentId));
 };
 
 const dependencyUnavailable = (error: unknown, what: string): AppError => {

@@ -44,6 +44,21 @@ export const gatePassJobId = (eventId: string): string => {
     return assertJobId(`gatepass-${eventId}`);
 };
 
+/** One expiry timer per checkout; the capture removes it if it is still waiting. */
+export const paymentExpiryJobId = (paymentId: string): string => {
+    return assertJobId(`payexp-${paymentId}`);
+};
+
+/** A captured payment's receipt never changes, so one render job per payment. */
+export const receiptJobId = (paymentId: string): string => {
+    return assertJobId(`receipt-${paymentId}`);
+};
+
+/** Source for the receipt email ids: a webhook replay re-adds ids BullMQ already holds. */
+export const paymentReceiptEmailSource = (paymentId: string): string => {
+    return `receipt-${paymentId}`;
+};
+
 /** Scheduler-created ids look like "repeat:{scheduler}:{ms}", so colons are replaced. */
 export const deadLetterJobId = (queueName: string, jobId: string): string => {
     return assertJobId(`dlq-${queueName}-${jobId.replaceAll(':', '-')}`);

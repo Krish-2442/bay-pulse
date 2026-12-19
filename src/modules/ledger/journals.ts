@@ -61,6 +61,14 @@ export const departureJournal = (lumperPaise: number, detentionPaise: number): J
     ];
 };
 
+/**
+ * A captured settlement: the gateway now holds the money (clearing account) and the carrier owes
+ * that much less. A payment larger than the balance leaves the carrier in credit.
+ */
+export const paymentCapturedJournal = (amountPaise: number): JournalLine[] => {
+    return transfer(LedgerAccount.GATEWAY_CLEARING, LedgerAccount.CARRIER_RECEIVABLE, amountPaise);
+};
+
 /** The exact mirror of a posted journal: corrections add lines, they never edit old ones. */
 export const reversalOf = (lines: JournalLine[]): JournalLine[] => {
     return lines.map((line) => ({

@@ -20,6 +20,11 @@ import {
     queueDashboard,
 } from './infra/queue/bull-board.js';
 import { createAppointmentsRouter } from './modules/appointments/appointments.routes.js';
+import { createPaymentsRouter } from './modules/billing/payments.routes.js';
+import {
+    RAZORPAY_WEBHOOK_PATH,
+    receiveRazorpayWebhook,
+} from './modules/billing/razorpay-webhook.controller.js';
 import { createFacilitiesRouter } from './modules/facilities/facilities.routes.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createOrgsRouter } from './modules/identity/orgs.routes.js';
@@ -44,7 +49,13 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use(helmet());
     app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
 
-    // The payment webhook route mounts express.raw() above this line so HMAC sees the exact bytes.
+    // Registered before express.json(): the HMAC must be computed over the exact bytes received.
+    app.post(
+        RAZORPAY_WEBHOOK_PATH,
+        express.raw({ type: 'application/json', limit: '100kb' }),
+        receiveRazorpayWebhook,
+    );
+
     app.use(express.json({ limit: '100kb' }));
     app.use(cookieParser());
 
@@ -59,6 +70,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use('/api/v1', createFacilitiesRouter());
     app.use('/api/v1', createAppointmentsRouter());
     app.use('/api/v1', createLedgerRouter());
+    app.use('/api/v1', createPaymentsRouter());
     app.use('/api/v1', createStreamRouter());
 
     app.use(notFound);

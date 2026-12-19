@@ -1,5 +1,6 @@
 import { OrgType, UserRole } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
+import type { Tx } from '../../infra/db/tx.js';
 import { redis } from '../../infra/redis/redis-client.js';
 import { AppError } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
@@ -73,6 +74,32 @@ export const invalidateBalance = async (
         // The journal stands; the 300 s TTL bounds how long a stale balance can be served.
         logger.error({ err: error, key }, 'Balance cache invalidation failed');
     }
+};
+
+/**
+ * One pair's balance straight from PostgreSQL (no cache), so checkout can re-sum it inside its
+ * transaction after locking the carrier. Positive = the carrier owes the operator.
+ */
+export const sumPairBalance = async (
+    client: Tx,
+    operatorOrgId: string,
+    carrierOrgId: string,
+): Promise<number> => {
+    const rows = await client.$queryRaw<{ balancePaise: bigint | null }[]>`
+        SELECT SUM(CASE le.direction WHEN 'DEBIT' THEN le.amount_paise ELSE -le.amount_paise END)::bigint
+                   AS "balancePaise"
+          FROM ledger_entries le
+          JOIN appointment_events e ON e.id = le.event_id
+          JOIN appointments a ON a.id = e.appointment_id
+          JOIN dock_doors d ON d.id = a.dock_door_id
+          JOIN facilities f ON f.id = d.facility_id
+         WHERE le.account = 'CARRIER_RECEIVABLE'
+           AND f.organization_id = ${operatorOrgId}::uuid
+           AND a.carrier_org_id = ${carrierOrgId}::uuid
+    `;
+
+    // SUM over zero rows is NULL: a pair with no charges yet owes nothing.
+    return Number(rows[0]?.balancePaise ?? 0);
 };
 
 const loadCounterparties = async (auth: AccessClaims): Promise<Counterparty[]> => {
