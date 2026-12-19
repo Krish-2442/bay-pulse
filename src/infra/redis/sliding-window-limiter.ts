@@ -21,12 +21,9 @@ export interface SlidingWindowResult {
 }
 
 /**
- * Check and record in one step. Redis runs a script without interleaving any other client's
- * command, so two API processes can never both read "59 of 60 used" and both record a request.
- * The clock is Redis's own TIME, shared by every API process. The `#!lua` header makes Redis 7
- * check the memory limit once, before the first line: under `noeviction` a full Redis rejects
- * the whole script instead of letting it keep writing after its first (trim) command.
- * Returns {allowed (1 or 0), requests counted in the window, retry delay in ms}.
+ * Atomic check-and-record, so two API processes can't both slip in the last request.
+ * Uses Redis TIME as the shared clock. `#!lua` makes a full Redis reject the script up front
+ * instead of failing halfway. Returns {allowed (1 or 0), count in window, retry delay in ms}.
  */
 export const SLIDING_WINDOW_LUA = `#!lua
 local t = redis.call('TIME')

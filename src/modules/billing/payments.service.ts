@@ -20,7 +20,7 @@ import {
 import { ENQUEUE_TIMEOUT_MS, enqueue, getQueue } from '../../infra/queue/queues.js';
 import { presignGetPdf } from '../../infra/storage/presign.js';
 import { objectExists } from '../../infra/storage/s3-client.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { newId } from '../../shared/ids.js';
 import { createLogger } from '../../shared/logger.js';
 import { withTimeout } from '../../shared/timeout.js';
@@ -147,8 +147,6 @@ const PAYMENT_SELECT = Prisma.sql`
       JOIN organizations c ON c.id = a.carrier_org_id
 `;
 
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
-
 const dependencyUnavailable = (error: unknown, what: string): AppError => {
     logger.warn({ err: error }, `${what} unavailable`);
     return new AppError('DEPENDENCY_UNAVAILABLE', `${what} is temporarily unavailable`, 503);
@@ -221,7 +219,7 @@ const assertOperatorExists = async (operatorOrgId: string): Promise<void> => {
     });
 
     if (operator === null || operator.type !== OrgType.OPERATOR) {
-        throw notFound();
+        throw resourceNotFound();
     }
 };
 
@@ -307,7 +305,7 @@ const savePayment = async (
     paymentId: string,
     orderId: string,
 ): Promise<SavedPayment> => {
-    // Lock order tier 1: every checkout and capture of this carrier queues here.
+    // Lock the carrier's organizations row: every checkout and capture for it queues here.
     await lock('organizations', [pair.carrierOrgId]);
 
     const currentPaise = await sumPairBalance(tx, pair.operatorOrgId, pair.carrierOrgId);
@@ -624,7 +622,7 @@ export const getReceiptDownload = async (
     const row = await findPaymentRow(paymentId);
 
     if (row === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     // Another tenant's payment answers 404 like a missing one, so ids never leak.

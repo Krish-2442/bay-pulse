@@ -7,7 +7,7 @@ import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type Tx } from '../../infra/db/tx.js';
 import { sendMail } from '../../infra/mail/mailer.js';
 import { redis } from '../../infra/redis/redis-client.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { newId } from '../../shared/ids.js';
 import { getEntitlements, invalidateEntitlements } from '../billing/entitlements.service.js';
 import { getCurrentUser } from './auth.service.js';
@@ -48,10 +48,6 @@ const storedInvitationSchema = z.object({
 });
 
 type StoredInvitation = z.infer<typeof storedInvitationSchema>;
-
-const notFound = (): AppError => {
-    return new AppError('NOT_FOUND', 'Resource not found', 404);
-};
 
 const roleNotAllowed = (): AppError => {
     return new AppError('FORBIDDEN', 'Your role does not allow this action', 403);
@@ -330,7 +326,7 @@ export const removeTeamMember = async (auth: AccessClaims, memberId: string): Pr
         }
 
         if (member === undefined) {
-            throw notFound();
+            throw resourceNotFound();
         }
 
         // The caller is an admin, stays in the organization and is not the member being removed,
@@ -395,7 +391,7 @@ export const updateOrganizationStatus = async (
         const locked = await lock('organizations', [orgId]);
 
         if (locked.length === 0) {
-            throw notFound();
+            throw resourceNotFound();
         }
 
         const updated = await tx.organization.update({

@@ -8,7 +8,7 @@ import {
 } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type LockRows, type Tx } from '../../infra/db/tx.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { localDateOf, localDayBounds } from '../../shared/facility-time.js';
 import { newId } from '../../shared/ids.js';
 import {
@@ -97,8 +97,6 @@ interface CancelChange extends BookingChange {
     feePaise: number;
 }
 
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
-
 const slotUnavailable = (): AppError => {
     return new AppError('SLOT_UNAVAILABLE', 'No door of this type is free for that slot', 409);
 };
@@ -109,14 +107,14 @@ const loadOperatorPlan = async (facilityId: string): Promise<OperatorPlan> => {
     const operatorOrgId = await findOperatorOrgId(facilityId);
 
     if (operatorOrgId === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     const operator = await getEntitlements(operatorOrgId);
 
     // A suspended operator's facility looks exactly like an unknown one.
     if (operator === null || operator.status === OrgStatus.SUSPENDED) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return { operatorOrgId, plan: operator.plan, horizonDays: operator.limits.bookingHorizonDays };
@@ -127,7 +125,7 @@ const lockFacility = async (
     lock: LockRows,
     facilityId: string,
 ): Promise<LockedFacility> => {
-    // Lock order tier 2: every booking, walk-in and reschedule at this facility queues here, so
+    // Lock the facilities row: every booking, walk-in and reschedule at this facility queues here, so
     // the daily-cap count and the free-door search below see every booking committed before us.
     await lock('facilities', [facilityId]);
 
@@ -152,7 +150,7 @@ const lockFacility = async (
     const facility = rows[0];
 
     if (facility === undefined) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return facility;
@@ -236,7 +234,7 @@ const loadAppointment = async (tx: Tx, id: string): Promise<Appointment> => {
     const row = await findAppointmentRow(tx, id);
 
     if (row === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return toAppointment(row);
@@ -264,7 +262,6 @@ const insertAppointment = async (
         select: { id: true },
     });
 
-    // newId() is monotonic within a process, so the audit trail sorts in the order written.
     await tx.appointmentEvent.createMany({
         data: eventTypes.map((eventType) => ({
             id: newId(),
@@ -284,7 +281,7 @@ const invalidateStaleGrids = async (change: BookingChange): Promise<void> => {
     await invalidateAvailabilityDays(facilityId, change.staleDates, doorType);
 };
 
-// After every cache delete (rule 5.4): a client that refetches on this event reads fresh rows.
+// Runs after every cache delete, so a client that refetches on this event reads fresh rows.
 const announceBookingChange = async (
     change: BookingChange,
     type: AppointmentChangeType,
@@ -320,7 +317,7 @@ export const bookAppointment = async (
             throw slotUnavailable();
         }
 
-        // Tier 3: holds the chosen door against a concurrent door move until COMMIT.
+        // dock_doors lock holds the chosen door against a concurrent door move until COMMIT.
         await lock('dock_doors', [doorId]);
 
         const newAppointment: NewAppointment = {
@@ -353,15 +350,15 @@ const assertActiveCarrier = async (carrierOrgId: string): Promise<void> => {
     });
 
     if (carrier === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     if (carrier.type !== OrgType.CARRIER || carrier.status !== OrgStatus.ACTIVE) {
-        throw notFound();
+        throw resourceNotFound();
     }
 };
 
-/** Gate staff book and check in a truck that arrived without an appointment (rule 5.9). */
+/** Gate staff book and check in a truck that arrived without an appointment. */
 export const createWalkIn = async (
     auth: AccessClaims,
     facilityId: string,
@@ -418,7 +415,7 @@ export const createWalkIn = async (
     return change.appointment;
 };
 
-/** Moves a confirmed booking to a new slot before the late-cancel window opens (rule 5.10). */
+/** Moves a confirmed booking to a new slot before the late-cancel window opens. */
 export const rescheduleAppointment = async (
     auth: AccessClaims,
     appointmentId: string,
@@ -427,7 +424,7 @@ export const rescheduleAppointment = async (
     const current = await findAppointmentRow(prisma, appointmentId);
 
     if (current === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertAppointmentAccess(auth, current, 'write');
@@ -441,7 +438,7 @@ export const rescheduleAppointment = async (
         const before = await findAppointmentRow(tx, appointmentId);
 
         if (before === null) {
-            throw notFound();
+            throw resourceNotFound();
         }
 
         assertCanReschedule(before.status);
@@ -478,7 +475,7 @@ export const rescheduleAppointment = async (
         // two doors in opposite directions take the locks in the same order and cannot deadlock.
         await lock('dock_doors', [before.dockDoorId, doorId]);
 
-        // Tier 4, after the doors. Zero rows means a check-in or cancel committed meanwhile.
+        // appointments after dock_doors. Zero rows means a check-in or cancel committed meanwhile.
         const updated = await tx.appointment.updateMany({
             where: { id: appointmentId, status: AppointmentStatus.CONFIRMED },
             data: { dockDoorId: doorId, startsAt: range.startsAt, endsAt: range.endsAt },
@@ -537,7 +534,7 @@ const loadCancelState = async (tx: Tx, appointmentId: string): Promise<CancelSta
     const state = rows[0];
 
     if (state === undefined) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return state;
@@ -552,14 +549,14 @@ export const cancelAppointment = async (
     const current = await findAppointmentRow(prisma, appointmentId);
 
     if (current === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     // Checked before the lock, so another tenant's request never holds this row.
     assertAppointmentAccess(auth, current, 'write');
 
     const change = await withTx(async (tx, lock): Promise<CancelChange> => {
-        // A status change touches no facility or door row, so it locks only tier 4.
+        // A status change touches no facility or door row, so it locks only the appointments row.
         await lock('appointments', [appointmentId]);
 
         const before = await loadCancelState(tx, appointmentId);

@@ -7,7 +7,7 @@ import { OrgStatus } from '../../generated/prisma/enums.js';
 import { idSchema } from '../../http/openapi/common.openapi.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type LockRows, type Tx } from '../../infra/db/tx.js';
-import { AppError } from '../../shared/app-error.js';
+import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { readDatabaseError, SqlState } from '../../shared/pg-errors.js';
 import type { OperatorOrgResolver } from '../billing/entitlements.middleware.js';
 import {
@@ -36,8 +36,6 @@ import type {
 // No 0/O or 1/I, so a code read out over the phone cannot be misheard.
 const BOOKING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const BOOKING_CODE_ATTEMPTS = 3;
-
-const notFound = (): AppError => new AppError('NOT_FOUND', 'Resource not found', 404);
 
 // time(0) columns travel as Date values on 1970-01-01 UTC.
 const clockTimeToDate = (clockTime: string): Date => new Date(`1970-01-01T${clockTime}:00.000Z`);
@@ -132,13 +130,13 @@ export const resolveFacilityOperator: OperatorOrgResolver = async (req: Request)
     const parsed = idSchema.safeParse(req.params.fid);
 
     if (!parsed.success) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     const operatorOrgId = await findOperatorOrgId(parsed.data);
 
     if (operatorOrgId === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return operatorOrgId;
@@ -229,7 +227,7 @@ export const updateFacility = async (
     });
 
     if (current === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertTenantAccess(auth, [current.organizationId], 'write');
@@ -263,13 +261,13 @@ export const lookupFacility = async (bookingCode: string): Promise<FacilityLooku
 
     // A suspended operator's facility looks exactly like an unknown code.
     if (row === null || row.organization.status === OrgStatus.SUSPENDED) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     const operator = await getEntitlements(row.organizationId);
 
     if (operator === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     return {
@@ -297,7 +295,7 @@ export const listDoors = async (auth: AccessClaims, facilityId: string): Promise
     });
 
     if (facility === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertTenantAccess(auth, [facility.organizationId], 'read');
@@ -324,7 +322,7 @@ const lockOwnedFacility = async (
     });
 
     if (facility === null) {
-        throw notFound();
+        throw resourceNotFound();
     }
 
     assertTenantAccess(auth, [facility.organizationId], 'write');
@@ -387,7 +385,7 @@ export const updateDoor = async (
         });
 
         if (door === null) {
-            throw notFound();
+            throw resourceNotFound();
         }
 
         // Only a door coming back into service counts against the cap.
