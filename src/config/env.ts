@@ -62,14 +62,45 @@ const envShape = z.object({
     // Presigned links are signed for this host (SigV4 covers Host); unset means AWS_ENDPOINT_URL.
     S3_PUBLIC_ENDPOINT: z.preprocess(emptyToUndefined, z.url().optional()),
 
-    SMTP_HOST: z.string().min(1),
-    SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
+    // brevo sends over HTTPS (port 443) for hosts that block outbound SMTP ports.
+    MAIL_TRANSPORT: z.enum(['smtp', 'brevo']).default('smtp'),
+    BREVO_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+    SMTP_HOST: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+    SMTP_PORT: z.preprocess(
+        emptyToUndefined,
+        z.coerce.number().int().min(1).max(65_535).optional(),
+    ),
     SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
     MAIL_FROM: z.string().min(3),
+    // true skips .test/.example/.invalid/.localhost recipients (seed and demo accounts).
+    MAIL_SUPPRESS_RESERVED_DOMAINS: z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
+    // Optional free-tier caps per UTC day; unset means unlimited.
+    MAIL_DAILY_LIMIT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(10).optional()),
+    SIGNUP_DAILY_LIMIT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).optional()),
+
+    // Every 5 minutes by default; production runs it far less often so a free database can sleep.
+    NO_SHOW_SWEEP_INTERVAL_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(300_000),
 });
 
 const envSchema = envShape.superRefine((env, ctx) => {
+    if (env.MAIL_TRANSPORT === 'smtp') {
+        for (const key of ['SMTP_HOST', 'SMTP_PORT'] as const) {
+            if (env[key] === undefined) {
+                const message = 'required when MAIL_TRANSPORT is smtp';
+                ctx.addIssue({ code: 'custom', path: [key], message });
+            }
+        }
+    }
+
+    if (env.MAIL_TRANSPORT === 'brevo' && env.BREVO_API_KEY === undefined) {
+        const message = 'required when MAIL_TRANSPORT is brevo';
+        ctx.addIssue({ code: 'custom', path: ['BREVO_API_KEY'], message });
+    }
+
     // A real gateway with template keys would fail on the first checkout; refuse it at boot instead.
     if (env.PAYMENT_GATEWAY === 'razorpay') {
         for (const key of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'] as const) {
