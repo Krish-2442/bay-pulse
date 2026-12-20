@@ -3,6 +3,7 @@ import { prisma } from '../../infra/db/prisma-client.js';
 import { publishEvent } from '../../infra/redis/pubsub.js';
 import { createLogger } from '../../shared/logger.js';
 import { findAppointmentRow, toAppointment } from '../appointments/appointments.service.js';
+import { queueAppointmentWebhooks } from '../billing/webhooks.service.js';
 import type { AppointmentChangeType, LiveAppointment, StreamEvent } from './stream.validation.js';
 
 interface LiveTiming {
@@ -84,6 +85,9 @@ export const announceAppointmentChange = async (
 
     await publishStreamEvent(yardChannel(appointment.facilityId), event);
     await publishStreamEvent(orgChannel(appointment.carrierOrgId), event);
+
+    // Same post-commit moment as the live event; the queueing call never throws either.
+    await queueAppointmentWebhooks(type, appointmentId);
 };
 
 /** One event per facility-local date whose grid a booking change made stale. */

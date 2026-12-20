@@ -20,6 +20,7 @@ import {
     queueDashboard,
 } from './infra/queue/bull-board.js';
 import { createAppointmentsRouter } from './modules/appointments/appointments.routes.js';
+import { createBillingRouter } from './modules/billing/billing.routes.js';
 import { createPaymentsRouter } from './modules/billing/payments.routes.js';
 import {
     RAZORPAY_WEBHOOK_PATH,
@@ -71,6 +72,7 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use('/api/v1', createAppointmentsRouter());
     app.use('/api/v1', createLedgerRouter());
     app.use('/api/v1', createPaymentsRouter());
+    app.use('/api/v1', createBillingRouter());
     app.use('/api/v1', createStreamRouter());
 
     app.use(notFound);

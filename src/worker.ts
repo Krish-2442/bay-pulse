@@ -15,8 +15,11 @@ import {
     createAppointmentTimersWorker,
     createMaintenanceWorker,
     scheduleNoShowSweeper,
+    SWEEP_INTERVAL_MS,
 } from './modules/appointments/appointments.worker.js';
 import { createBillingTimersWorker } from './modules/billing/billing.worker.js';
+import { createWebhooksWorker } from './modules/billing/webhooks.worker.js';
+import { scheduleMonthlyStatements } from './modules/documents/documents.service.js';
 import { createDocumentsWorker } from './modules/documents/documents.worker.js';
 import { createLogger } from './shared/logger.js';
 
@@ -39,6 +42,7 @@ const workers: Worker[] = [
     createBillingTimersWorker(connection),
     createDocumentsWorker(connection),
     createMaintenanceWorker(connection),
+    createWebhooksWorker(connection),
 ];
 
 for (const worker of workers) {
@@ -56,8 +60,12 @@ for (const worker of workers) {
 
 // Not awaited before processing starts: with Redis down it simply waits for the connection.
 scheduleNoShowSweeper()
-    .then(() => logger.info('No-show sweeper scheduled every 5 minutes'))
+    .then(() => logger.info({ everyMs: SWEEP_INTERVAL_MS }, 'No-show sweeper scheduled'))
     .catch((error: unknown) => logger.error({ err: error }, 'No-show sweeper not scheduled'));
+
+scheduleMonthlyStatements()
+    .then(() => logger.info('Monthly statements scheduled for 02:00 IST on the 1st'))
+    .catch((error: unknown) => logger.error({ err: error }, 'Monthly statements not scheduled'));
 
 // Floci keeps no volume, so its bucket vanishes with the container; real AWS buckets are
 // provisioned by hand and the worker's credentials need no CreateBucket permission there.

@@ -11,6 +11,7 @@ export const QUEUE_NAMES = [
     'emails',
     'documents',
     'maintenance',
+    'webhooks-out',
     'dead-letter',
 ] as const;
 
@@ -51,6 +52,14 @@ const defaultJobOptionsFor = (name: QueueName): JobsOptions => {
                 attempts: 3,
                 backoff: { type: 'exponential', delay: 2_000 },
                 removeOnComplete: { count: 100 },
+                removeOnFail: { age: 7 * DAY_SECONDS },
+            };
+        case 'webhooks-out':
+            return {
+                // 8 attempts from 1 s doubling: about two minutes before the copy goes to the DLQ.
+                attempts: 8,
+                backoff: { type: 'exponential', delay: 1_000 },
+                removeOnComplete: { age: DAY_SECONDS, count: 1_000 },
                 removeOnFail: { age: 7 * DAY_SECONDS },
             };
         case 'dead-letter':

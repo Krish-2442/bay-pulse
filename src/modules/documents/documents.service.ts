@@ -1,10 +1,20 @@
+import { env } from '../../config/env.js';
 import {
     AppointmentEventType,
     AppointmentStatus,
+    UserRole,
     type DoorType,
 } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
-import { gatePassJobId, receiptJobId } from '../../infra/queue/job-ids.js';
+import { EMAIL_JOB_NAME } from '../../infra/mail/email.worker.js';
+import type { MailMessage } from '../../infra/mail/mailer.js';
+import {
+    emailJobId,
+    gatePassJobId,
+    receiptJobId,
+    statementEmailSource,
+    statementJobId,
+} from '../../infra/queue/job-ids.js';
 import { ENQUEUE_TIMEOUT_MS, enqueue, getQueue } from '../../infra/queue/queues.js';
 import { presignGetPdf } from '../../infra/storage/presign.js';
 import { objectExists } from '../../infra/storage/s3-client.js';
@@ -16,16 +26,40 @@ import {
     findAppointmentRow,
 } from '../appointments/appointments.service.js';
 import type { AccessClaims } from '../identity/token.service.js';
-import { gatePassFilename, gatePassObjectKey } from './document-keys.js';
+import type { StatementQuery } from '../ledger/ledger.validation.js';
+import {
+    gatePassFilename,
+    gatePassObjectKey,
+    statementFilename,
+    statementObjectKey,
+} from './document-keys.js';
 import type { GatePassInput, GatePassReason } from './gate-pass.pdf.js';
+import { findStatementPairs, STATEMENT_TIME_ZONE, type StatementPair } from './statement-source.js';
 
 export const GATE_PASS_JOB = 'gate-pass';
 export const GATE_PASS_LINK_TTL_SECONDS = 900;
 export const RECEIPT_JOB = 'receipt';
 export const RECEIPT_LINK_TTL_SECONDS = 900;
+export const STATEMENT_JOB = 'statement';
+export const STATEMENT_LINK_TTL_SECONDS = 900;
+export const MONTHLY_STATEMENTS_JOB = 'monthly-statements';
+
+// 02:00 India time on the 1st: the previous month has closed for every facility we bill.
+const MONTHLY_STATEMENTS_PATTERN = '0 2 1 * *';
 
 export interface ReceiptJobData {
     paymentId: string;
+}
+
+export interface StatementJobData {
+    operatorOrgId: string;
+    carrierOrgId: string;
+    month: string;
+}
+
+export interface StatementDownload {
+    url: string;
+    expiresIn: number;
 }
 
 /** The events that change what is printed on a pass, so each one issues a new version. */
@@ -202,6 +236,144 @@ export const requestReceipt = async (paymentId: string): Promise<void> => {
 const dependencyUnavailable = (error: unknown, what: string): AppError => {
     logger.warn({ err: error }, `${what} unavailable`);
     return new AppError('DEPENDENCY_UNAVAILABLE', `${what} is temporarily unavailable`, 503);
+};
+
+const appUrl = (path: string): string => new URL(path, env.APP_ORIGIN).toString();
+
+/** One render job per pair; the ids make a retried schedule run add nothing twice. */
+export const queueMonthlyStatements = async (month: string): Promise<number> => {
+    const pairs = await findStatementPairs(month);
+
+    for (const pair of pairs) {
+        const data: StatementJobData = { ...pair, month };
+        const jobId = statementJobId(pair.operatorOrgId, pair.carrierOrgId, month);
+
+        await enqueue('documents', STATEMENT_JOB, data, { jobId });
+    }
+
+    return pairs.length;
+};
+
+/** Upsert keeps one schedule however many worker replicas start. */
+export const scheduleMonthlyStatements = async (): Promise<void> => {
+    await getQueue('maintenance').upsertJobScheduler(
+        MONTHLY_STATEMENTS_JOB,
+        { pattern: MONTHLY_STATEMENTS_PATTERN, tz: STATEMENT_TIME_ZONE },
+        { name: MONTHLY_STATEMENTS_JOB, data: {} },
+    );
+};
+
+/** Link-only emails after both copies are stored; ids stop a retried job emailing twice. */
+export const queueStatementEmails = async (
+    data: StatementJobData,
+    closingBalancePaise: number,
+): Promise<void> => {
+    const organizations = await prisma.organization.findMany({
+        where: { id: { in: [data.operatorOrgId, data.carrierOrgId] } },
+        select: {
+            id: true,
+            name: true,
+            users: {
+                where: {
+                    role: { in: [UserRole.OPERATOR_ADMIN, UserRole.CARRIER_DISPATCHER] },
+                    emailVerifiedAt: { not: null },
+                },
+                orderBy: { id: 'asc' },
+                select: { id: true, email: true },
+            },
+        },
+    });
+    const operator = organizations.find((org) => org.id === data.operatorOrgId);
+    const carrier = organizations.find((org) => org.id === data.carrierOrgId);
+
+    if (operator === undefined || carrier === undefined) {
+        return;
+    }
+
+    const source = statementEmailSource(data.operatorOrgId, data.carrierOrgId, data.month);
+    const copies = [
+        { recipient: 'OPERATOR' as const, users: operator.users, other: carrier },
+        { recipient: 'CARRIER' as const, users: carrier.users, other: operator },
+    ];
+
+    for (const copy of copies) {
+        const path = `/statements?counterpartyOrgId=${copy.other.id}&month=${data.month}`;
+
+        for (const user of copy.users) {
+            const message: MailMessage = {
+                template: 'monthly-statement',
+                to: user.email,
+                data: {
+                    recipient: copy.recipient,
+                    counterpartyName: copy.other.name,
+                    month: data.month,
+                    closingBalancePaise,
+                    statementsUrl: appUrl(path),
+                },
+            };
+
+            await enqueue('emails', EMAIL_JOB_NAME, message, {
+                jobId: emailJobId(source, user.id),
+            });
+        }
+    }
+};
+
+const hasWorkedTogether = async (pair: StatementPair): Promise<boolean> => {
+    const rows = await prisma.$queryRaw<{ found: number }[]>`
+        SELECT 1 AS found
+          FROM appointments a
+          JOIN dock_doors d ON d.id = a.dock_door_id
+          JOIN facilities f ON f.id = d.facility_id
+         WHERE f.organization_id = ${pair.operatorOrgId}::uuid
+           AND a.carrier_org_id = ${pair.carrierOrgId}::uuid
+         LIMIT 1
+    `;
+
+    return rows.length > 0;
+};
+
+/**
+ * Operators download their copy for a carrier, carriers theirs for an operator. A counterparty
+ * the caller never worked with is a plain 404; a month that was never generated is
+ * STATEMENT_NOT_FOUND, and downloading never starts a generation.
+ */
+export const getStatementDownload = async (
+    auth: AccessClaims,
+    query: StatementQuery,
+): Promise<StatementDownload> => {
+    if (auth.orgId === null) {
+        throw new AppError('FORBIDDEN', 'Your role does not allow this action', 403);
+    }
+
+    const isOperator = auth.role === UserRole.OPERATOR_ADMIN;
+    const pair: StatementPair = isOperator
+        ? { operatorOrgId: auth.orgId, carrierOrgId: query.counterpartyOrgId }
+        : { operatorOrgId: query.counterpartyOrgId, carrierOrgId: auth.orgId };
+
+    if (!(await hasWorkedTogether(pair))) {
+        throw resourceNotFound();
+    }
+
+    const recipient = isOperator ? 'OPERATOR' : 'CARRIER';
+    const key = statementObjectKey(pair.operatorOrgId, pair.carrierOrgId, query.month, recipient);
+    let stored: boolean;
+
+    try {
+        stored = await objectExists(key);
+    } catch (error) {
+        throw dependencyUnavailable(error, 'Document storage');
+    }
+
+    if (!stored) {
+        const message = `No statement was generated for ${query.month}`;
+        throw new AppError('STATEMENT_NOT_FOUND', message, 404, { month: query.month });
+    }
+
+    const filename = statementFilename(query.month);
+    const link = await presignGetPdf(key, filename, STATEMENT_LINK_TTL_SECONDS);
+
+    return { url: link.url, expiresIn: STATEMENT_LINK_TTL_SECONDS };
 };
 
 /** 200 with a short-lived link when the current pass is stored, otherwise 202 and a re-queue. */
