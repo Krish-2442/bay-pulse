@@ -5,7 +5,7 @@ import { validate } from '../../http/validate.js';
 import { rateLimitCaller } from '../billing/entitlements.middleware.js';
 import { requireAuth, requireRole } from '../identity/auth.middleware.js';
 import * as ledgerController from './ledger.controller.js';
-import { ledgerQuerySchema } from './ledger.validation.js';
+import { ledgerQuerySchema, statementQuerySchema } from './ledger.validation.js';
 
 /**
  * Mounted under /api/v1. Read-only money views: operator admins see each carrier they serve,
@@ -29,6 +29,14 @@ export const createLedgerRouter = (): Router => {
         moneyViewers,
         validate({ query: ledgerQuerySchema }),
         ledgerController.listLedger,
+    );
+    router.get(
+        '/statements',
+        requireAuth,
+        rateLimitCaller,
+        moneyViewers,
+        validate({ query: statementQuerySchema }),
+        ledgerController.getStatement,
     );
 
     return router;

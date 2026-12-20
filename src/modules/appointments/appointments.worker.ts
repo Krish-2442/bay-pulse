@@ -2,9 +2,12 @@ import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 
+import { env } from '../../config/env.js';
 import { AppointmentStatus } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { getQueue } from '../../infra/queue/queues.js';
+import { MONTHLY_STATEMENTS_JOB, queueMonthlyStatements } from '../documents/documents.service.js';
+import { previousMonth } from '../documents/statement-source.js';
 import { announceAppointmentChange } from '../stream/stream-events.js';
 import {
     DETENTION_JOB,
@@ -21,7 +24,8 @@ import { detentionClockStart, detentionStartsAt } from './departure-charges.js';
 import { markNoShow } from './yard.service.js';
 
 export const SWEEPER_JOB = 'no-show-sweeper';
-export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+// 5 minutes locally; production stretches it so a free database is not kept awake all day.
+export const SWEEP_INTERVAL_MS = env.NO_SHOW_SWEEP_INTERVAL_MS;
 
 const TIMER_CONCURRENCY = 5;
 const SWEEP_BATCH_SIZE = 100;
@@ -182,12 +186,19 @@ export const sweepMissedNoShows = async (): Promise<number> => {
 };
 
 export const processMaintenanceJob = async (job: Job): Promise<string> => {
-    if (job.name !== SWEEPER_JOB) {
-        throw new UnrecoverableError(`Unknown maintenance job "${job.name}"`);
+    switch (job.name) {
+        case SWEEPER_JOB: {
+            const marked = await sweepMissedNoShows();
+            return `marked ${marked} missed appointments as no-show`;
+        }
+        case MONTHLY_STATEMENTS_JOB: {
+            const month = previousMonth(new Date());
+            const queued = await queueMonthlyStatements(month);
+            return `queued ${queued} statements for ${month}`;
+        }
+        default:
+            throw new UnrecoverableError(`Unknown maintenance job "${job.name}"`);
     }
-
-    const marked = await sweepMissedNoShows();
-    return `marked ${marked} missed appointments as no-show`;
 };
 
 /** Upsert is idempotent: every worker replica may call it at boot and one schedule remains. */

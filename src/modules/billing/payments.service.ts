@@ -35,6 +35,7 @@ import type { AccessClaims } from '../identity/token.service.js';
 import { paymentCapturedJournal, postJournal } from '../ledger/journals.js';
 import { invalidateBalance, sumPairBalance } from '../ledger/ledger.service.js';
 import type { Checkout, Payment, PaymentCheckoutBody, PaymentPage } from './billing.validation.js';
+import { queuePaymentWebhook } from './webhooks.service.js';
 
 /** One (operator, carrier) relationship: balances, checkouts and receipts all live per pair. */
 interface Pair {
@@ -116,6 +117,8 @@ export type CaptureResult =
     | { outcome: 'duplicate' | 'ignored' | 'mismatch' };
 
 export type ReceiptDownload = { ready: true; url: string; expiresIn: number } | { ready: false };
+
+export type OrderKind = 'settlement' | 'subscription';
 
 export const PAYMENT_EXPIRY_JOB = 'payment-expiry';
 export const PAYMENT_EXPIRY_MINUTES = 30;
@@ -334,7 +337,7 @@ const savePayment = async (
 };
 
 /** Best effort: reuse is time-bounded in SQL, so a lost timer never blocks a later checkout. */
-const scheduleExpiry = async (paymentId: string): Promise<void> => {
+export const schedulePaymentExpiry = async (paymentId: string): Promise<void> => {
     const data: PaymentExpiryJobData = { paymentId };
 
     try {
@@ -384,7 +387,7 @@ export const createCheckout = async (
     });
 
     if (saved.created) {
-        await scheduleExpiry(saved.paymentId);
+        await schedulePaymentExpiry(saved.paymentId);
     } else {
         logger.info({ orderId: order.orderId }, 'Concurrent checkout reused an open order');
     }
@@ -417,7 +420,7 @@ export const expirePayment = async (paymentId: string): Promise<boolean> => {
     });
 };
 
-const toPaymentMethod = (gatewayMethod: string): PaymentMethod => {
+export const toPaymentMethod = (gatewayMethod: string): PaymentMethod => {
     switch (gatewayMethod) {
         case 'upi':
             return PaymentMethod.UPI;
@@ -426,6 +429,20 @@ const toPaymentMethod = (gatewayMethod: string): PaymentMethod => {
         default:
             return PaymentMethod.OTHER;
     }
+};
+
+/** Settlement orders hang off an appointment, Pro orders off a subscription; null = not ours. */
+export const findOrderKind = async (orderId: string): Promise<OrderKind | null> => {
+    const payment = await prisma.payment.findUnique({
+        where: { gatewayOrderId: orderId },
+        select: { subscriptionId: true },
+    });
+
+    if (payment === null) {
+        return null;
+    }
+
+    return payment.subscriptionId !== null ? 'subscription' : 'settlement';
 };
 
 const findCaptureTarget = async (orderId: string): Promise<CaptureTarget | null> => {
@@ -522,7 +539,7 @@ const bestEffort = async (
     }
 };
 
-const cancelExpiryTimer = async (paymentId: string): Promise<void> => {
+export const cancelPaymentExpiryTimer = async (paymentId: string): Promise<void> => {
     const queue = getQueue('billing-timers');
     const job = await withTimeout(
         queue.getJob(paymentExpiryJobId(paymentId)),
@@ -606,12 +623,13 @@ const queueReceiptEmails = async (paymentId: string): Promise<void> => {
 export const runCaptureSideEffects = async (target: CaptureTarget): Promise<void> => {
     await invalidateBalance(target.operatorOrgId, target.carrierOrgId);
     await bestEffort('Payment expiry timer removal', target.paymentId, () => {
-        return cancelExpiryTimer(target.paymentId);
+        return cancelPaymentExpiryTimer(target.paymentId);
     });
     await queueReceipt(target.paymentId);
     await bestEffort('Receipt emails', target.paymentId, () => {
         return queueReceiptEmails(target.paymentId);
     });
+    await queuePaymentWebhook(target.paymentId);
 };
 
 /** 200 with a short-lived link when the receipt is stored, otherwise 202 and a re-queue. */

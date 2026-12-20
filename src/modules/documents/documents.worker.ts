@@ -9,6 +9,8 @@ import {
     gatePassObjectKey,
     receiptFilename,
     receiptObjectKey,
+    statementFilename,
+    statementObjectKey,
 } from './document-keys.js';
 import {
     buildGatePassInput,
@@ -16,19 +18,29 @@ import {
     GATE_PASS_JOB,
     isGatePassStatus,
     loadGatePassSource,
+    queueStatementEmails,
     RECEIPT_JOB,
+    STATEMENT_JOB,
     type GatePassJobData,
     type ReceiptJobData,
+    type StatementJobData,
 } from './documents.service.js';
 import { renderGatePass } from './gate-pass.pdf.js';
 import { DocumentInputError } from './pdf-text.js';
 import { buildReceiptInput, loadReceiptSource, loadReceivableLines } from './receipt-source.js';
 import { renderReceipt } from './receipt.pdf.js';
+import { loadStatementInput } from './statement-source.js';
+import { renderStatement, type StatementInput, type StatementRecipient } from './statement.pdf.js';
 
 const DOCUMENT_CONCURRENCY = 2;
 
 const gatePassDataSchema = z.object({ appointmentId: z.uuid(), eventId: z.uuid() });
 const receiptDataSchema = z.object({ paymentId: z.uuid() });
+const statementDataSchema = z.object({
+    operatorOrgId: z.uuid(),
+    carrierOrgId: z.uuid(),
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+});
 
 /**
  * Renders and stores one version of a gate pass. Re-reads the database first: a pass replaced
@@ -106,6 +118,50 @@ export const runReceiptJob = async (data: ReceiptJobData): Promise<string> => {
     return `uploaded ${key}`;
 };
 
+const STATEMENT_COPIES: StatementRecipient[] = ['OPERATOR', 'CARRIER'];
+
+const renderStatementCopy = async (input: StatementInput): Promise<Buffer> => {
+    try {
+        return await renderStatement(input);
+    } catch (error) {
+        // An unbalanced statement is wrong data, and it stays wrong on every attempt.
+        if (error instanceof DocumentInputError) {
+            throw new UnrecoverableError(`Statement input rejected: ${error.message}`);
+        }
+
+        throw error;
+    }
+};
+
+/** Renders and stores both copies of one month for one pair, then emails links to both sides. */
+export const runStatementJob = async (data: StatementJobData): Promise<string> => {
+    const pair = { operatorOrgId: data.operatorOrgId, carrierOrgId: data.carrierOrgId };
+    let closingBalancePaise = 0;
+
+    for (const recipient of STATEMENT_COPIES) {
+        const input = await loadStatementInput(pair, data.month, recipient);
+
+        if (input === null) {
+            throw new UnrecoverableError(`Statement parties for ${data.month} no longer exist`);
+        }
+
+        const pdf = await renderStatementCopy(input);
+        const key = statementObjectKey(
+            pair.operatorOrgId,
+            pair.carrierOrgId,
+            data.month,
+            recipient,
+        );
+
+        await putPdf(key, pdf, statementFilename(data.month));
+        closingBalancePaise = input.closingBalancePaise;
+    }
+
+    await queueStatementEmails(data, closingBalancePaise);
+
+    return `uploaded ${STATEMENT_COPIES.length} statements for ${data.month}`;
+};
+
 // Job data is JSON from Redis (Bull Board can add jobs by hand); bad data never heals.
 const parseJobData = <T>(schema: z.ZodType<T>, job: Job): T => {
     const parsed = schema.safeParse(job.data);
@@ -123,6 +179,8 @@ export const processDocumentJob = async (job: Job): Promise<string> => {
             return runGatePassJob(parseJobData(gatePassDataSchema, job));
         case RECEIPT_JOB:
             return runReceiptJob(parseJobData(receiptDataSchema, job));
+        case STATEMENT_JOB:
+            return runStatementJob(parseJobData(statementDataSchema, job));
         default:
             throw new UnrecoverableError(`Unknown document job "${job.name}"`);
     }

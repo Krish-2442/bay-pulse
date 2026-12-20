@@ -8,7 +8,16 @@ import {
 } from '../../infra/payment/payment-adapter.js';
 import { AppError } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
-import { capturePayment, runCaptureSideEffects } from './payments.service.js';
+import {
+    capturePayment,
+    findOrderKind,
+    runCaptureSideEffects,
+    type GatewayCapture,
+} from './payments.service.js';
+import {
+    captureSubscriptionPayment,
+    runSubscriptionCaptureSideEffects,
+} from './subscriptions.service.js';
 
 export const RAZORPAY_WEBHOOK_PATH = '/api/v1/webhooks/razorpay';
 
@@ -53,6 +62,37 @@ const acknowledge = (res: Response): void => {
 };
 
 /**
+ * One signed route for both kinds of order: the order id says whether the money settles a
+ * carrier balance or pays for an operator's Pro period. Side effects run only on a real change.
+ */
+const handleCapture = async (capture: GatewayCapture): Promise<string> => {
+    const kind = await findOrderKind(capture.orderId);
+
+    if (kind === null) {
+        logger.warn({ orderId: capture.orderId }, 'Capture for an order BayPulse never created');
+        return 'ignored';
+    }
+
+    if (kind === 'subscription') {
+        const result = await captureSubscriptionPayment(capture);
+
+        if (result.outcome === 'captured') {
+            await runSubscriptionCaptureSideEffects(result.period);
+        }
+
+        return `subscription ${result.outcome}`;
+    }
+
+    const result = await capturePayment(capture);
+
+    if (result.outcome === 'captured') {
+        await runCaptureSideEffects(result.target);
+    }
+
+    return `settlement ${result.outcome}`;
+};
+
+/**
  * Mounted with express.raw() above express.json(), so req.body is the exact Buffer Razorpay
  * signed. Any 2xx stops Razorpay retrying; a 5xx (database down) makes it retry later.
  */
@@ -92,7 +132,7 @@ export const receiveRazorpayWebhook = async (req: Request, res: Response): Promi
     }
 
     const entity = parsed.data.payload.payment.entity;
-    const result = await capturePayment({
+    const outcome = await handleCapture({
         orderId: entity.order_id,
         gatewayPaymentId: entity.id,
         amountPaise: entity.amount,
@@ -100,10 +140,6 @@ export const receiveRazorpayWebhook = async (req: Request, res: Response): Promi
         method: entity.method,
     });
 
-    if (result.outcome === 'captured') {
-        await runCaptureSideEffects(result.target);
-    }
-
-    logger.info({ eventId, orderId: entity.order_id, outcome: result.outcome }, 'Capture handled');
+    logger.info({ eventId, orderId: entity.order_id, outcome }, 'Capture handled');
     acknowledge(res);
 };

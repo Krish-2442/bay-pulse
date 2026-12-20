@@ -44,8 +44,41 @@ interface UserWithOrganization {
 }
 
 const VERIFY_TOKEN_TTL_SECONDS = 24 * 60 * 60;
+const VERIFY_COOLDOWN_SECONDS = 60 * 60;
+const SIGNUP_COUNTER_TTL_SECONDS = 48 * 60 * 60;
 
 const logger = createLogger('auth');
+
+export const signupCounterKey = (now: Date): string => {
+    return `signup:${now.toISOString().slice(0, 10)}`;
+};
+
+export const verifyCooldownKey = (email: string): string => {
+    return `verify_cooldown:${sha256Hex(email)}`;
+};
+
+const secondsUntilUtcMidnight = (now: Date): number => {
+    const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    return Math.ceil((midnight - now.getTime()) / 1000);
+};
+
+/** Counts today's (UTC) registrations; over the cap the caller gets 429 until midnight. */
+const claimSignupSlot = async (limit: number): Promise<void> => {
+    const now = new Date();
+    const key = signupCounterKey(now);
+    const used = await redis.incr(key);
+
+    if (used === 1) {
+        await redis.expire(key, SIGNUP_COUNTER_TTL_SECONDS);
+    }
+
+    if (used > limit) {
+        const retryAfterSeconds = secondsUntilUtcMidnight(now);
+        throw new AppError('RATE_LIMITED', 'Sign-ups are paused until tomorrow', 429, {
+            retryAfterSeconds,
+        });
+    }
+};
 
 const currentUserSelect = {
     id: true,
@@ -123,6 +156,16 @@ export const getCurrentUser = async (userId: string): Promise<CurrentUser> => {
 export const register = async (input: RegisterBody): Promise<void> => {
     // Hashing before any lookup makes new and existing emails cost the same time.
     const passwordHash = await hashPassword(input.password);
+    const signupLimit = env.SIGNUP_DAILY_LIMIT;
+
+    if (signupLimit !== undefined) {
+        // A repeat within the hour changes nothing and sends nothing, but still answers 202.
+        if ((await redis.exists(verifyCooldownKey(input.email))) === 1) {
+            return;
+        }
+
+        await claimSignupSlot(signupLimit);
+    }
 
     // One atomic upsert: concurrent registrations of the same email cannot both insert, and the
     // WHERE clause skips verified accounts, which then return no row.
@@ -154,6 +197,11 @@ export const register = async (input: RegisterBody): Promise<void> => {
         to: input.email,
         data: { displayName: input.displayName, verifyUrl: verifyUrl.toString() },
     });
+
+    // Set only after a successful send, so a failed email can be retried straight away.
+    if (signupLimit !== undefined) {
+        await redis.set(verifyCooldownKey(input.email), '1', 'EX', VERIFY_COOLDOWN_SECONDS);
+    }
 };
 
 export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {

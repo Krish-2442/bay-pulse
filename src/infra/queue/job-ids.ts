@@ -59,6 +59,42 @@ export const paymentReceiptEmailSource = (paymentId: string): string => {
     return `receipt-${paymentId}`;
 };
 
+/** One reminder and one expiry timer per paid period. */
+export const renewalReminderJobId = (subscriptionId: string): string => {
+    return assertJobId(`renew-${subscriptionId}`);
+};
+
+export const subscriptionExpiryJobId = (subscriptionId: string): string => {
+    return assertJobId(`subexp-${subscriptionId}`);
+};
+
+/** ACTIVATED -> "activated", RENEWAL_REMINDER -> "renewal-reminder": ids allow no underscores. */
+export const subscriptionNoticeEmailSource = (notice: string, subscriptionId: string): string => {
+    return `subnotice-${notice.toLowerCase().replaceAll('_', '-')}-${subscriptionId}`;
+};
+
+/** Month as yyyymm: one render job per pair and month, however often the schedule fires. */
+export const statementJobId = (
+    operatorOrgId: string,
+    carrierOrgId: string,
+    month: string,
+): string => {
+    return assertJobId(`statement-${operatorOrgId}-${carrierOrgId}-${month.replace('-', '')}`);
+};
+
+export const statementEmailSource = (
+    operatorOrgId: string,
+    carrierOrgId: string,
+    month: string,
+): string => {
+    return `stmt-${operatorOrgId}-${carrierOrgId}-${month.replace('-', '')}`;
+};
+
+/** Appointment event ids are unique, so a replayed hook never sends the same event twice. */
+export const webhookJobId = (eventId: string): string => {
+    return assertJobId(`whk-${eventId}`);
+};
+
 /** Scheduler-created ids look like "repeat:{scheduler}:{ms}", so colons are replaced. */
 export const deadLetterJobId = (queueName: string, jobId: string): string => {
     return assertJobId(`dlq-${queueName}-${jobId.replaceAll(':', '-')}`);

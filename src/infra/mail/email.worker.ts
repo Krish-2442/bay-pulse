@@ -2,6 +2,7 @@ import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import type { Redis } from 'ioredis';
 
 import { env } from '../../config/env.js';
+import { DailyMailLimitError } from './mail-quota.js';
 import {
     classifyMailError,
     composeEmail,
@@ -46,6 +47,11 @@ export const processEmailJob = async (job: Job<MailMessage>): Promise<string> =>
     try {
         return await deliverEmail(email, job.data.template);
     } catch (error) {
+        // Over today's budget: a retry within the backoff window would hit the same cap.
+        if (error instanceof DailyMailLimitError) {
+            return 'skipped: daily mail limit reached';
+        }
+
         throw toJobFailure(error);
     }
 };

@@ -3,9 +3,22 @@ import { createTransport, type SMTPPoolOptions, type Transporter } from 'nodemai
 import { env } from '../../config/env.js';
 import { AppError } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
+import {
+    BrevoError,
+    sendBrevoEmail,
+    verifyBrevoAccount,
+    type BrevoSettings,
+} from './brevo-transport.js';
+import { claimDailyMailSlot } from './mail-quota.js';
 import { renderEmail, type MailMessage, type MailTemplate } from './templates/index.js';
 
 export type { MailMessage, MailTemplate } from './templates/index.js';
+
+export type MailTransportKind = 'json' | 'smtp' | 'brevo';
+
+export const SUPPRESSED_MESSAGE_ID = 'suppressed';
+
+const RESERVED_TLDS = ['test', 'example', 'invalid', 'localhost'];
 
 export interface SmtpSettings {
     host: string;
@@ -85,24 +98,51 @@ export const buildSmtpOptions = (
     };
 };
 
-const createMailTransport = (): Transporter => {
-    // Tests build the complete MIME message in memory; CI has no SMTP server to talk to.
-    if (env.NODE_ENV === 'test') {
-        return createTransport({ jsonTransport: true });
+/** Tests always build the MIME message in memory; CI has no SMTP server or Brevo key. */
+export const selectMailTransport = (
+    nodeEnv: string,
+    configured: 'smtp' | 'brevo',
+): MailTransportKind => {
+    if (nodeEnv === 'test') {
+        return 'json';
     }
 
-    const settings: SmtpSettings = {
-        host: env.SMTP_HOST,
-        port: env.SMTP_PORT,
-        user: env.SMTP_USER,
-        pass: env.SMTP_PASS,
-    };
-
-    return createTransport(buildSmtpOptions(settings));
+    return configured;
 };
 
+const smtpSettingsFromEnv = (): SmtpSettings => {
+    // env.ts already refuses smtp mode without these; this only narrows the types.
+    if (env.SMTP_HOST === undefined || env.SMTP_PORT === undefined) {
+        throw new Error('SMTP_HOST and SMTP_PORT are required for the smtp transport');
+    }
+
+    return { host: env.SMTP_HOST, port: env.SMTP_PORT, user: env.SMTP_USER, pass: env.SMTP_PASS };
+};
+
+// Brevo is plain HTTPS with no connection pool, so it has no Nodemailer transporter at all.
+const createNodemailerTransport = (kind: MailTransportKind): Transporter | null => {
+    switch (kind) {
+        case 'json':
+            return createTransport({ jsonTransport: true });
+        case 'smtp':
+            return createTransport(buildSmtpOptions(smtpSettingsFromEnv()));
+        case 'brevo':
+            return null;
+    }
+};
+
+const transportKind = selectMailTransport(env.NODE_ENV, env.MAIL_TRANSPORT);
+
 // createTransport opens no socket; the pool connects on the first send.
-const transport = createMailTransport();
+const nodemailerTransport = createNodemailerTransport(transportKind);
+
+const brevoSettings = (): BrevoSettings => {
+    if (env.BREVO_API_KEY === undefined) {
+        throw new Error('BREVO_API_KEY is required for the brevo transport');
+    }
+
+    return { apiKey: env.BREVO_API_KEY };
+};
 
 const readSmtpError = (error: unknown): SmtpErrorFields => {
     if (typeof error !== 'object' || error === null) {
@@ -131,6 +171,10 @@ const readSmtpError = (error: unknown): SmtpErrorFields => {
 };
 
 export const classifyMailError = (error: unknown): MailFailureKind => {
+    if (error instanceof BrevoError) {
+        return error.kind;
+    }
+
     const { code, responseCode } = readSmtpError(error);
 
     if (code !== undefined && CONFIG_ERROR_CODES.has(code)) {
@@ -171,17 +215,40 @@ const logDeliveryFailure = (error: unknown, template: MailTemplate): void => {
     logger.error(details, 'Email delivery refused');
 };
 
+/** RFC 2606 / 6761 names that can never receive mail; seed and demo accounts use them. */
+export const isReservedRecipient = (address: string): boolean => {
+    const domain = (address.split('@').at(-1) ?? '').toLowerCase().replace(/\.$/, '');
+
+    return RESERVED_TLDS.some((tld) => domain === tld || domain.endsWith(`.${tld}`));
+};
+
+const sendThroughTransport = async (email: OutgoingEmail): Promise<string> => {
+    if (nodemailerTransport === null) {
+        return sendBrevoEmail(email, brevoSettings());
+    }
+
+    const info = await nodemailerTransport.sendMail(email);
+    return String(info.messageId);
+};
+
 /**
- * Hands an already rendered email to the SMTP pool and returns its Message-ID. Failures reject
- * with the raw SMTP error, so the email worker can classify them and decide whether to retry.
+ * Hands an already rendered email to the active transport and returns its message id. Failures
+ * reject with the raw transport error, so the email worker can classify them and decide whether
+ * to retry. A refused daily-limit slot rejects with DailyMailLimitError before anything is sent.
  */
 export const deliverEmail = async (
     email: OutgoingEmail,
     template: MailTemplate,
 ): Promise<string> => {
+    if (env.MAIL_SUPPRESS_RESERVED_DOMAINS && isReservedRecipient(email.to)) {
+        logger.info({ template, suppressed: true }, 'Email suppressed: reserved recipient domain');
+        return SUPPRESSED_MESSAGE_ID;
+    }
+
+    await claimDailyMailSlot(template);
+
     try {
-        const info = await transport.sendMail(email);
-        const messageId = String(info.messageId);
+        const messageId = await sendThroughTransport(email);
 
         logger.info({ template, messageId }, 'Email sent');
         return messageId;
@@ -209,12 +276,27 @@ export const sendMail = async (message: MailMessage): Promise<void> => {
     }
 };
 
-/** Startup probe: connects, greets and authenticates without sending, then logs the outcome. */
+/** Startup probe that never sends: an SMTP handshake, or a read-only Brevo account call. */
 export const verifyMailer = async (): Promise<void> => {
+    if (transportKind === 'brevo') {
+        try {
+            await verifyBrevoAccount(brevoSettings());
+            logger.info({ transport: 'brevo' }, 'Brevo API reachable');
+        } catch (error) {
+            const kind = classifyMailError(error);
+            logger.warn({ transport: 'brevo', kind }, 'Brevo API not reachable');
+        }
+        return;
+    }
+
+    if (nodemailerTransport === null || transportKind === 'json') {
+        return;
+    }
+
     const target = { host: env.SMTP_HOST, port: env.SMTP_PORT };
 
     try {
-        await transport.verify();
+        await nodemailerTransport.verify();
         logger.info(target, 'SMTP server reachable');
     } catch (error) {
         const kind = classifyMailError(error);
@@ -222,7 +304,9 @@ export const verifyMailer = async (): Promise<void> => {
     }
 };
 
-/** Closes pooled SMTP connections; call it after HTTP draining so no send is cut off. */
+/** Closes pooled SMTP connections (Brevo has none); call it after HTTP draining. */
 export const closeMailer = (): void => {
-    transport.close();
+    if (nodemailerTransport !== null) {
+        nodemailerTransport.close();
+    }
 };
