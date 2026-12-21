@@ -11,6 +11,7 @@ import {
     FacilityStaffRoute,
     GuestOnlyRoute,
     OnboardingRoute,
+    OperatorAdminRoute,
     WorkspaceRoute,
 } from './features/auth/RouteGuards';
 import { SessionGate } from './features/auth/SessionGate';
@@ -18,6 +19,8 @@ import { SuspendedPage } from './features/auth/SuspendedPage';
 import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
 import { CarrierAppointmentsPage } from './features/carrier-portal/CarrierAppointmentsPage';
 import { CarrierBookingPage } from './features/carrier-portal/CarrierBookingPage';
+import { CarrierMoneyPage } from './features/money/CarrierMoneyPage';
+import { OperatorLedgerPage } from './features/money/OperatorLedgerPage';
 import { FacilitySettingsPage } from './features/settings/FacilitySettingsPage';
 import { AppShell } from './features/shell/AppShell';
 import { RouteErrorPage } from './features/shell/RouteErrorPage';
@@ -64,6 +67,10 @@ export const router = createBrowserRouter([
                                 ],
                             },
                             {
+                                element: <OperatorAdminRoute />,
+                                children: [{ path: 'ledger', element: <OperatorLedgerPage /> }],
+                            },
+                            {
                                 element: <CarrierRoute />,
                                 children: [
                                     { path: 'carrier/book', element: <CarrierBookingPage /> },
@@ -71,6 +78,7 @@ export const router = createBrowserRouter([
                                         path: 'carrier/appointments',
                                         element: <CarrierAppointmentsPage />,
                                     },
+                                    { path: 'carrier/money', element: <CarrierMoneyPage /> },
                                 ],
                             },
                         ],
