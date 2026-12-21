@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
+    BookOpen,
     CalendarClock,
     CalendarPlus,
     ClipboardList,
@@ -8,6 +9,7 @@ import {
     Settings,
     ShieldCheck,
     Truck,
+    Wallet,
     Warehouse,
 } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
@@ -18,7 +20,7 @@ import { Button } from '../../components/Button';
 import { DensityToggle } from '../../components/DensityToggle';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import type { CurrentUser } from '../../lib/apiClient';
-import { canViewYardBoard, isCarrierDispatcher } from '../auth/RouteGuards';
+import { canViewYardBoard, isCarrierDispatcher, isOperatorAdmin } from '../auth/RouteGuards';
 import { fetchCurrentUser, signOut, useSession } from '../auth/sessionStore';
 import { ORGANIZATION_TYPE_LABELS, ROLE_LABELS } from './labels';
 
@@ -107,6 +109,12 @@ export function AppShell() {
                             </NavLink>
                         </>
                     )}
+                    {isOperatorAdmin(user) && (
+                        <NavLink to="/ledger" className={navLinkClasses}>
+                            <BookOpen className="size-4" strokeWidth={1.75} />
+                            Ledger & statements
+                        </NavLink>
+                    )}
                     {isCarrierDispatcher(user) && (
                         <>
                             <NavLink to="/carrier/book" className={navLinkClasses}>
@@ -116,6 +124,10 @@ export function AppShell() {
                             <NavLink to="/carrier/appointments" className={navLinkClasses}>
                                 <ClipboardList className="size-4" strokeWidth={1.75} />
                                 My appointments
+                            </NavLink>
+                            <NavLink to="/carrier/money" className={navLinkClasses}>
+                                <Wallet className="size-4" strokeWidth={1.75} />
+                                Balances & payments
                             </NavLink>
                         </>
                     )}

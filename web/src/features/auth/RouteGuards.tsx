@@ -93,6 +93,17 @@ export function FacilityStaffRoute() {
     return <Outlet />;
 }
 
+// Money screens for operators: gate clerks and platform admins get 403 on balances and statements
+export function OperatorAdminRoute() {
+    const { user } = useSession();
+
+    if (user === null || !isOperatorAdmin(user)) {
+        return <Navigate to="/" replace />;
+    }
+
+    return <Outlet />;
+}
+
 // Carrier screens: operator staff and platform admins are sent back to the overview
 export function CarrierRoute() {
     const { user } = useSession();

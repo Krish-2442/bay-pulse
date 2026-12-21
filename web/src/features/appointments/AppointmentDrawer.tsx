@@ -8,6 +8,7 @@ import { Drawer } from '../../components/Modal';
 import { StatusBadge } from '../../components/StatusBadge';
 import { canRunYardActions, isOperatorAdmin } from '../auth/RouteGuards';
 import { useSession } from '../auth/sessionStore';
+import { GatePassButton } from '../money/GatePassButton';
 import { formatLocalDay, formatLocalTime } from '../yard-board/facilityTime';
 import { AppointmentActions } from './AppointmentActions';
 import { useAppointment, useAppointmentEvents } from './appointmentQueries';
@@ -130,6 +131,10 @@ export function AppointmentDrawer({ appointmentId, onClose }: AppointmentDrawerP
                         canRunYard={canRunYardActions(user)}
                         isAdmin={isOperatorAdmin(user)}
                     />
+                )}
+                {/* Gate clerks and operator admins only: the API refuses platform admins */}
+                {user !== null && canRunYardActions(user) && (
+                    <GatePassButton appointmentId={appointment.id} status={appointment.status} />
                 )}
                 <HistorySection appointment={appointment} />
             </div>
