@@ -13,6 +13,7 @@ import { HistorySection } from '../appointments/AppointmentDrawer';
 import { useAppointment } from '../appointments/appointmentQueries';
 import type { Appointment } from '../appointments/appointmentRules';
 import { formatLocalDay, formatLocalTime } from '../yard-board/facilityTime';
+import { GatePassButton } from '../money/GatePassButton';
 import { useNow } from '../yard-board/useNow';
 import { isInsideLateCancelWindow, lateCancelOpensAt } from './bookingRules';
 import type { FacilityPolicy } from './bookingRules';
@@ -191,6 +192,7 @@ export function CarrierAppointmentDrawer({
                     onReschedule={() => setOpenDialog('reschedule')}
                     onCancel={() => setOpenDialog('cancel')}
                 />
+                <GatePassButton appointmentId={appointment.id} status={appointment.status} />
                 <HistorySection appointment={appointment} />
 
                 {openDialog === 'reschedule' && (
