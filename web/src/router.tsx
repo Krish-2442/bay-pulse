@@ -1,5 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 
+import { OrganizationsPage } from './features/admin/OrganizationsPage';
+import { TeamPage } from './features/admin/TeamPage';
 import { AppointmentsPage } from './features/appointments/AppointmentsPage';
 import { AcceptInvitationPage } from './features/auth/AcceptInvitationPage';
 import { CheckEmailPage } from './features/auth/CheckEmailPage';
@@ -12,11 +14,14 @@ import {
     GuestOnlyRoute,
     OnboardingRoute,
     OperatorAdminRoute,
+    PlatformAdminRoute,
+    TeamAdminRoute,
     WorkspaceRoute,
 } from './features/auth/RouteGuards';
 import { SessionGate } from './features/auth/SessionGate';
 import { SuspendedPage } from './features/auth/SuspendedPage';
 import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
+import { BillingSettingsPage } from './features/billing/BillingSettingsPage';
 import { CarrierAppointmentsPage } from './features/carrier-portal/CarrierAppointmentsPage';
 import { CarrierBookingPage } from './features/carrier-portal/CarrierBookingPage';
 import { CarrierMoneyPage } from './features/money/CarrierMoneyPage';
@@ -68,7 +73,20 @@ export const router = createBrowserRouter([
                             },
                             {
                                 element: <OperatorAdminRoute />,
-                                children: [{ path: 'ledger', element: <OperatorLedgerPage /> }],
+                                children: [
+                                    { path: 'ledger', element: <OperatorLedgerPage /> },
+                                    { path: 'settings/billing', element: <BillingSettingsPage /> },
+                                ],
+                            },
+                            {
+                                element: <TeamAdminRoute />,
+                                children: [{ path: 'settings/team', element: <TeamPage /> }],
+                            },
+                            {
+                                element: <PlatformAdminRoute />,
+                                children: [
+                                    { path: 'admin/organizations', element: <OrganizationsPage /> },
+                                ],
                             },
                             {
                                 element: <CarrierRoute />,

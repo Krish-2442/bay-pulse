@@ -7,9 +7,11 @@ export default defineConfig({
     server: {
         port: 5173,
         strictPort: true,
-        // Same-origin /api in dev mirrors Caddy in production: first-party refresh cookie, no CORS
+        // Same-origin /api in dev mirrors Caddy in production: first-party refresh cookie, no CORS.
+        // The queue dashboard rides the same origin so its path-scoped session cookie is sent.
         proxy: {
             '/api': 'http://localhost:4000',
+            '/admin/queues': 'http://localhost:4000',
         },
     },
     preview: {

@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode, SyntheticEvent } from 'react';
 
 import { Button } from './Button';
 
-type DialogLayout = 'confirm' | 'form' | 'drawer';
+type DialogLayout = 'confirm' | 'form' | 'drawer' | 'nav';
 
 interface DialogProps {
     title: string;
@@ -28,12 +28,14 @@ const PANEL_CLASSES: Record<DialogLayout, string> = {
     confirm: 'm-auto w-full max-w-md rounded-lg border',
     form: 'm-auto w-full max-w-lg rounded-lg border',
     drawer: 'my-0 mr-0 ml-auto h-dvh max-h-none w-full max-w-lg border-l',
+    nav: 'my-0 mr-auto ml-0 h-dvh max-h-none w-72 max-w-full border-r',
 };
 
 const FRAME_CLASSES: Record<DialogLayout, string> = {
     confirm: 'flex max-h-[calc(100dvh-4rem)] flex-col',
     form: 'flex max-h-[calc(100dvh-4rem)] flex-col',
     drawer: 'flex h-full flex-col',
+    nav: 'flex h-full flex-col',
 };
 
 /**
@@ -125,4 +127,9 @@ export function Modal({ size = 'form', ...dialogProps }: ModalProps) {
 
 export function Drawer(dialogProps: DialogProps) {
     return <DialogFrame layout="drawer" {...dialogProps} />;
+}
+
+// Left slide-over for the mobile menu: same focus trap, Escape and backdrop rules as every dialog
+export function NavDrawer(dialogProps: DialogProps) {
+    return <DialogFrame layout="nav" {...dialogProps} />;
 }

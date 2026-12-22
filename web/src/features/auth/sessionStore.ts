@@ -11,7 +11,7 @@ import {
 } from '../../lib/apiClient';
 import type { CurrentUser, Session } from '../../lib/apiClient';
 import { queryClient } from '../../lib/queryClient';
-import { takeOAuthFailureNotice } from './oauthAttempt';
+import { hasPendingOAuthAttempt, takeOAuthFailureNotice } from './oauthAttempt';
 
 export type SessionStatus = 'loading' | 'anonymous' | 'authenticated' | 'suspended' | 'unavailable';
 
@@ -22,8 +22,43 @@ export interface SessionSnapshot {
     notice: string | null;
 }
 
+// Only means "this browser signed in before"; it holds no token
+const SESSION_HINT_KEY = 'bp:session-hint';
+// Pages that can arrive with a fresh rt cookie or a signed-in user from another tab
+const ALWAYS_RESTORE_PATHS = ['/invitations/accept', '/verify-email'];
+
 let snapshot: SessionSnapshot = { status: 'loading', user: null, notice: null };
 const listeners = new Set<() => void>();
+
+function hasSessionHint(): boolean {
+    try {
+        return window.localStorage.getItem(SESSION_HINT_KEY) === '1';
+    } catch {
+        // Blocked storage: assume a session might exist and pay for one refresh call
+        return true;
+    }
+}
+
+function setSessionHint(isSignedIn: boolean): void {
+    try {
+        if (isSignedIn) {
+            window.localStorage.setItem(SESSION_HINT_KEY, '1');
+        } else {
+            window.localStorage.removeItem(SESSION_HINT_KEY);
+        }
+    } catch {
+        // Without storage every load just runs the refresh, as before
+    }
+}
+
+// A first visit skips the refresh call, so /login renders at once even while the API is asleep
+function shouldRestoreSession(): boolean {
+    if (hasSessionHint() || hasPendingOAuthAttempt()) {
+        return true;
+    }
+
+    return ALWAYS_RESTORE_PATHS.includes(window.location.pathname);
+}
 
 function setSnapshot(next: SessionSnapshot): void {
     snapshot = next;
@@ -54,6 +89,7 @@ export function needsOnboarding(user: CurrentUser): boolean {
 }
 
 function showSignedOut(notice: string | null): void {
+    setSessionHint(false);
     clearAccessToken();
     queryClient.clear();
     setSnapshot({ status: 'anonymous', user: null, notice });
@@ -96,12 +132,18 @@ onAuthFailure((reason) => {
  * so a silent refresh re-mints the in-memory access token before any guarded route renders.
  */
 export async function bootstrapSession(): Promise<void> {
+    if (!shouldRestoreSession()) {
+        setSnapshot({ status: 'anonymous', user: null, notice: null });
+        return;
+    }
+
     setSnapshot({ status: 'loading', user: null, notice: null });
 
     try {
         const session = await refreshSession();
 
         if (session === null) {
+            setSessionHint(false);
             const notice = takeOAuthFailureNotice(false);
             setSnapshot({ status: 'anonymous', user: null, notice });
             return;
@@ -109,6 +151,7 @@ export async function bootstrapSession(): Promise<void> {
 
         const user = await api.get('/api/v1/me');
         takeOAuthFailureNotice(true);
+        setSessionHint(true);
         setSnapshot({ status: 'authenticated', user, notice: null });
     } catch (error) {
         showBootstrapError(error);
@@ -127,6 +170,7 @@ export async function fetchCurrentUser(): Promise<CurrentUser> {
 }
 
 export function signIn(session: Session): void {
+    setSessionHint(true);
     setAccessToken(session.accessToken);
     setSnapshot({ status: 'authenticated', user: session.user, notice: null });
 }

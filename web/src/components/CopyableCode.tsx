@@ -34,7 +34,9 @@ export function CopyableCode({ value, label }: CopyableCodeProps) {
 
     return (
         <div className="flex max-w-xs items-center justify-between gap-2 rounded-md border border-line bg-sunken px-3 py-2">
-            <span className="font-mono text-meta text-ink-1 select-all">{value}</span>
+            <span className="min-w-0 font-mono text-meta break-all text-ink-1 select-all">
+                {value}
+            </span>
             <Button
                 variant="ghost"
                 className="h-7 px-2"

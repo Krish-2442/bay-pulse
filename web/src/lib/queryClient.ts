@@ -10,6 +10,11 @@ function shouldRetryQuery(failureCount: number, error: Error): boolean {
         return false;
     }
 
+    // The client already spent its 75 second wake-up budget on this request
+    if (error instanceof ApiError && (error.code === 'SERVER_WAKING' || error.code === 'TIMEOUT')) {
+        return false;
+    }
+
     return failureCount < MAX_QUERY_RETRIES;
 }
 

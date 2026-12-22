@@ -95,7 +95,7 @@ export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
 export function openRazorpayCheckout(
     Razorpay: RazorpayConstructor,
     checkout: Checkout,
-    operatorName: string,
+    description: string,
     callbacks: CheckoutCallbacks,
 ): void {
     const instance = new Razorpay({
@@ -104,7 +104,7 @@ export function openRazorpayCheckout(
         currency: 'INR',
         order_id: checkout.orderId,
         name: 'BayPulse',
-        description: `Balance with ${operatorName}`,
+        description,
         // A success callback in the browser is only a hint; the webhook is what captures the payment
         handler: callbacks.onPaid,
         modal: { ondismiss: callbacks.onDismiss },

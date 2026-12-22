@@ -129,7 +129,7 @@ export function CarrierMoneyPage() {
 
         try {
             const Razorpay = await loadRazorpayCheckout();
-            openRazorpayCheckout(Razorpay, checkout, operatorName, {
+            openRazorpayCheckout(Razorpay, checkout, `Balance with ${operatorName}`, {
                 onPaid: () => show('confirming'),
                 onDismiss: () => show('dismissed'),
             });

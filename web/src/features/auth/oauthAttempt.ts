@@ -21,6 +21,15 @@ export function rememberOAuthAttempt(provider: OAuthProvider): void {
     }
 }
 
+// Coming back from Google or GitHub: the rt cookie was just set, but no session hint exists yet
+export function hasPendingOAuthAttempt(): boolean {
+    try {
+        return window.sessionStorage.getItem(PENDING_KEY) !== null;
+    } catch {
+        return false;
+    }
+}
+
 export function takeOAuthFailureNotice(signedIn: boolean): string | null {
     let provider: string | null = null;
 

@@ -26,6 +26,15 @@ export function isCarrierDispatcher(user: CurrentUser): boolean {
     return user.role === 'CARRIER_DISPATCHER';
 }
 
+// Invitations and member removal: the API allows the admin of an operator or carrier organization
+export function canManageTeam(user: CurrentUser): boolean {
+    return user.role === 'OPERATOR_ADMIN' || user.role === 'CARRIER_DISPATCHER';
+}
+
+export function isPlatformAdmin(user: CurrentUser): boolean {
+    return user.role === 'PLATFORM_ADMIN';
+}
+
 // Login, register and check-email: a signed-in user is sent on, honoring ?next=
 export function GuestOnlyRoute() {
     const session = useSession();
@@ -98,6 +107,28 @@ export function OperatorAdminRoute() {
     const { user } = useSession();
 
     if (user === null || !isOperatorAdmin(user)) {
+        return <Navigate to="/" replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Team screen: gate clerks and platform admins get 403 on /team, so they never reach it
+export function TeamAdminRoute() {
+    const { user } = useSession();
+
+    if (user === null || !canManageTeam(user)) {
+        return <Navigate to="/" replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Platform console: every other role gets 403 on the admin API
+export function PlatformAdminRoute() {
+    const { user } = useSession();
+
+    if (user === null || !isPlatformAdmin(user)) {
         return <Navigate to="/" replace />;
     }
 
