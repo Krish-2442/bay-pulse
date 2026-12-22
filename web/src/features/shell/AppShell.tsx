@@ -1,35 +1,18 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import {
-    BookOpen,
-    CalendarClock,
-    CalendarPlus,
-    ClipboardList,
-    LayoutDashboard,
-    LogOut,
-    Settings,
-    ShieldCheck,
-    Truck,
-    Wallet,
-    Warehouse,
-} from 'lucide-react';
-import { NavLink, Outlet } from 'react-router';
+import { LogOut, Menu, ShieldCheck, Truck, Warehouse } from 'lucide-react';
+import { useState } from 'react';
+import { Outlet } from 'react-router';
 
 import { Badge } from '../../components/Badge';
 import { BrandMark } from '../../components/BrandMark';
 import { Button } from '../../components/Button';
 import { DensityToggle } from '../../components/DensityToggle';
+import { NavDrawer } from '../../components/Modal';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import type { CurrentUser } from '../../lib/apiClient';
-import { canViewYardBoard, isCarrierDispatcher, isOperatorAdmin } from '../auth/RouteGuards';
 import { fetchCurrentUser, signOut, useSession } from '../auth/sessionStore';
 import { ORGANIZATION_TYPE_LABELS, ROLE_LABELS } from './labels';
-
-function navLinkClasses({ isActive }: { isActive: boolean }): string {
-    const base = 'flex h-9 items-center gap-2 rounded-md px-2.5 text-body font-medium';
-    return isActive
-        ? `${base} bg-active text-ink-1`
-        : `${base} text-ink-2 hover:bg-hover hover:text-ink-1`;
-}
+import { MainNav } from './MainNav';
 
 function WorkspaceIdentity({ user }: { user: CurrentUser }) {
     const organization = user.organization;
@@ -40,9 +23,11 @@ function WorkspaceIdentity({ user }: { user: CurrentUser }) {
             <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-body font-semibold">Platform administration</span>
                 {roleLabel !== null && (
-                    <Badge tone="info" icon={<ShieldCheck className="size-3.5" />}>
-                        {roleLabel}
-                    </Badge>
+                    <span className="hidden sm:inline-flex">
+                        <Badge tone="info" icon={<ShieldCheck className="size-3.5" />}>
+                            {roleLabel}
+                        </Badge>
+                    </span>
                 )}
             </div>
         );
@@ -53,17 +38,53 @@ function WorkspaceIdentity({ user }: { user: CurrentUser }) {
     return (
         <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-body font-semibold">{organization.name}</span>
-            <Badge tone="neutral" icon={<TypeIcon className="size-3.5" />}>
-                {ORGANIZATION_TYPE_LABELS[organization.type]}
-            </Badge>
-            {roleLabel !== null && <Badge tone="info">{roleLabel}</Badge>}
+            <span className="hidden items-center gap-2 sm:inline-flex">
+                <Badge tone="neutral" icon={<TypeIcon className="size-3.5" />}>
+                    {ORGANIZATION_TYPE_LABELS[organization.type]}
+                </Badge>
+                {roleLabel !== null && <Badge tone="info">{roleLabel}</Badge>}
+            </span>
         </div>
+    );
+}
+
+interface MobileMenuProps {
+    user: CurrentUser;
+    isSigningOut: boolean;
+    onSignOut: () => void;
+    onClose: () => void;
+}
+
+function MobileMenu({ user, isSigningOut, onSignOut, onClose }: MobileMenuProps) {
+    return (
+        <NavDrawer title="Menu" onClose={onClose}>
+            <div className="flex h-full flex-col gap-6">
+                <MainNav user={user} onNavigate={onClose} />
+                <div className="mt-auto flex flex-col gap-3 border-t border-line pt-4">
+                    <div className="flex min-w-0 flex-col">
+                        <span className="truncate text-body font-medium">{user.displayName}</span>
+                        <span className="truncate text-meta text-ink-3">{user.email}</span>
+                    </div>
+                    <DensityToggle />
+                    <Button
+                        variant="secondary"
+                        className="self-start"
+                        icon={<LogOut className="size-4" />}
+                        isLoading={isSigningOut}
+                        onClick={onSignOut}
+                    >
+                        Sign out
+                    </Button>
+                </div>
+            </div>
+        </NavDrawer>
     );
 }
 
 export function AppShell() {
     const { user } = useSession();
     const signOutMutation = useMutation({ mutationFn: signOut });
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
 
     // Re-reads /me whenever the tab becomes visible again, so a suspension or role change
     // shows up on return instead of on the next reload
@@ -88,54 +109,23 @@ export function AppShell() {
                 <div className="flex h-14 items-center border-b border-line px-4">
                     <BrandMark />
                 </div>
-                <nav aria-label="Main" className="flex flex-col gap-0.5 p-2">
-                    <NavLink to="/" end className={navLinkClasses}>
-                        <LayoutDashboard className="size-4" strokeWidth={1.75} />
-                        Overview
-                    </NavLink>
-                    {canViewYardBoard(user) && (
-                        <>
-                            <NavLink to="/yard-board" className={navLinkClasses}>
-                                <CalendarClock className="size-4" strokeWidth={1.75} />
-                                Live Yard Board
-                            </NavLink>
-                            <NavLink to="/appointments" className={navLinkClasses}>
-                                <ClipboardList className="size-4" strokeWidth={1.75} />
-                                Appointments
-                            </NavLink>
-                            <NavLink to="/settings/facilities" className={navLinkClasses}>
-                                <Settings className="size-4" strokeWidth={1.75} />
-                                Facility settings
-                            </NavLink>
-                        </>
-                    )}
-                    {isOperatorAdmin(user) && (
-                        <NavLink to="/ledger" className={navLinkClasses}>
-                            <BookOpen className="size-4" strokeWidth={1.75} />
-                            Ledger & statements
-                        </NavLink>
-                    )}
-                    {isCarrierDispatcher(user) && (
-                        <>
-                            <NavLink to="/carrier/book" className={navLinkClasses}>
-                                <CalendarPlus className="size-4" strokeWidth={1.75} />
-                                Book a slot
-                            </NavLink>
-                            <NavLink to="/carrier/appointments" className={navLinkClasses}>
-                                <ClipboardList className="size-4" strokeWidth={1.75} />
-                                My appointments
-                            </NavLink>
-                            <NavLink to="/carrier/money" className={navLinkClasses}>
-                                <Wallet className="size-4" strokeWidth={1.75} />
-                                Balances & payments
-                            </NavLink>
-                        </>
-                    )}
-                </nav>
+                <div className="p-2">
+                    <MainNav user={user} />
+                </div>
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-line bg-surface px-4 md:px-6">
-                    <WorkspaceIdentity user={user} />
+                <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface px-4 md:px-6">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Button
+                            variant="ghost"
+                            className="px-2 md:hidden"
+                            aria-label="Open menu"
+                            aria-expanded={isMenuOpen}
+                            onClick={() => setIsMenuOpen(true)}
+                            icon={<Menu className="size-5" aria-hidden="true" />}
+                        />
+                        <WorkspaceIdentity user={user} />
+                    </div>
                     <div className="flex shrink-0 items-center gap-3">
                         <div className="hidden sm:block">
                             <DensityToggle />
@@ -145,20 +135,31 @@ export function AppShell() {
                             <span className="text-body font-medium">{user.displayName}</span>
                             <span className="text-meta text-ink-3">{user.email}</span>
                         </div>
-                        <Button
-                            variant="secondary"
-                            icon={<LogOut className="size-4" />}
-                            isLoading={signOutMutation.isPending}
-                            onClick={() => signOutMutation.mutate()}
-                        >
-                            Sign out
-                        </Button>
+                        <div className="hidden sm:block">
+                            <Button
+                                variant="secondary"
+                                icon={<LogOut className="size-4" />}
+                                isLoading={signOutMutation.isPending}
+                                onClick={() => signOutMutation.mutate()}
+                            >
+                                Sign out
+                            </Button>
+                        </div>
                     </div>
                 </header>
-                <main className="flex-1 px-4 py-6 md:px-8">
+                <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
                     <Outlet />
                 </main>
             </div>
+
+            {isMenuOpen && (
+                <MobileMenu
+                    user={user}
+                    isSigningOut={signOutMutation.isPending}
+                    onSignOut={() => signOutMutation.mutate()}
+                    onClose={() => setIsMenuOpen(false)}
+                />
+            )}
         </div>
     );
 }
