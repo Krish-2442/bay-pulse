@@ -8,6 +8,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 
+import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { ServerWakingNotice } from './components/ServerWakingNotice';
 import { bootstrapSession } from './features/auth/sessionStore';
 import { queryClient } from './lib/queryClient';
 import { router } from './router';
@@ -24,10 +26,13 @@ void bootstrapSession();
 
 createRoot(rootElement).render(
     <StrictMode>
-        <ThemeProvider>
-            <QueryClientProvider client={queryClient}>
-                <RouterProvider router={router} />
-            </QueryClientProvider>
-        </ThemeProvider>
+        <AppErrorBoundary>
+            <ThemeProvider>
+                <QueryClientProvider client={queryClient}>
+                    <RouterProvider router={router} />
+                </QueryClientProvider>
+                <ServerWakingNotice />
+            </ThemeProvider>
+        </AppErrorBoundary>
     </StrictMode>,
 );
