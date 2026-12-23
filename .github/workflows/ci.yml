@@ -18,7 +18,39 @@ jobs:
     ci:
         name: Verify BayPulse
         runs-on: ubuntu-latest
-        timeout-minutes: 10
+        timeout-minutes: 20
+
+        # Ports match the localhost URLs in .env.example, which the tests and boot checks read.
+        services:
+            postgres:
+                image: postgres:17-alpine
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres_ci
+                    POSTGRES_DB: postgres
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d postgres"
+                    --health-interval 5s
+                    --health-timeout 3s
+                    --health-retries 10
+
+            redis:
+                image: redis:7-alpine
+                ports:
+                    - 6379:6379
+                options: >-
+                    --health-cmd "redis-cli ping"
+                    --health-interval 5s
+                    --health-timeout 3s
+                    --health-retries 10
+
+            # Local S3 for the document tests; they create their own bucket.
+            floci:
+                image: floci/floci:latest
+                ports:
+                    - 4566:4566
 
         steps:
             - name: Check out repository
@@ -58,9 +90,15 @@ jobs:
               with:
                   node-version: 24
                   cache: npm
+                  cache-dependency-path: |
+                      package-lock.json
+                      web/package-lock.json
 
             - name: Install dependencies
               run: npm ci
+
+            - name: Install web dependencies
+              run: npm --prefix web ci
 
             # The generated client is gitignored; typecheck, tests and build all import it.
             # No database is needed: prisma.config.ts tolerates a missing MIGRATE_DATABASE_URL.
@@ -76,14 +114,60 @@ jobs:
             - name: Typecheck
               run: npm run typecheck
 
-            # Database suites (npm run test:db) join this job once it gets a Postgres service.
+            - name: Check web formatting
+              run: npm --prefix web run format:check
+
+            - name: Typecheck web
+              run: npm --prefix web run typecheck
+
             - name: Unit and HTTP tests
               run: npm test
+
+            # Service containers start before checkout, so init.sql cannot be mounted; pipe it in instead.
+            - name: Create database roles and databases
+              run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -v ON_ERROR_STOP=1 < docker/postgres/init.sql
+
+            # Service containers cannot take redis-server flags, so match docker-compose.yml at runtime.
+            - name: Configure Redis like local
+              run: |
+                  docker exec "${{ job.services.redis.id }}" redis-cli CONFIG SET maxmemory 128mb
+                  policy="$(docker exec "${{ job.services.redis.id }}" redis-cli CONFIG GET maxmemory-policy | tail -n 1)"
+
+                  # BullMQ loses jobs if Redis is allowed to evict keys.
+                  if [ "$policy" != "noeviction" ]; then
+                      echo "::error::Redis maxmemory-policy is $policy, expected noeviction"
+                      exit 1
+                  fi
+
+                  echo "Redis limited to 128mb with noeviction."
+
+            - name: Apply migrations
+              run: |
+                  set -a
+                  . ./.env.example
+                  set +a
+
+                  npx prisma migrate deploy
+
+            - name: Check schema drift
+              run: |
+                  set -a
+                  . ./.env.example
+                  set +a
+
+                  npm run db:drift
+
+            # Includes the race tests and the Floci-backed document tests.
+            - name: Database and race tests
+              run: npm run test:db
 
             - name: Build
               run: npm run build
 
-            - name: Boot check (/health, /ready, graceful SIGTERM)
+            - name: Build web
+              run: npm --prefix web run build
+
+            - name: Boot check (/health, /ready, API types, graceful SIGTERM)
               run: |
                   # The committed template must boot the compiled server on its own.
                   set -a
@@ -107,11 +191,18 @@ jobs:
                       sleep 0.5
                   done
 
-                  # No Postgres or Redis on this runner, so readiness must report 503.
+                  # Postgres and Redis run as services in this job, so readiness must pass.
                   ready_status="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4000/ready)"
-                  if [ "$ready_status" != "503" ]; then
-                      echo "::error::/ready returned $ready_status without dependencies, expected 503"
+                  if [ "$ready_status" != "200" ]; then
+                      echo "::error::/ready returned $ready_status, expected 200"
                       cat server.log
+                      exit 1
+                  fi
+
+                  # The web types are generated from the live OpenAPI document; a diff means they were not regenerated.
+                  npm --prefix web run gen:api
+                  if ! git diff --exit-code -- web/src/lib/apiSchema.d.ts; then
+                      echo "::error::web/src/lib/apiSchema.d.ts is stale: run npm --prefix web run gen:api and commit it"
                       exit 1
                   fi
 
@@ -123,4 +214,84 @@ jobs:
                   fi
 
                   echo
-                  echo "Boot check passed: /health 200, /ready 503, clean SIGTERM exit."
+                  echo "Boot check passed: /health 200, /ready 200, API types current, clean SIGTERM exit."
+
+            # Build only; nothing is pushed to a registry.
+            - name: Build Docker images (api and worker)
+              run: |
+                  docker build --target api -t baypulse-api:ci .
+                  docker build --target worker -t baypulse-worker:ci .
+
+            - name: Check images run as non-root and cannot modify their code
+              run: |
+                  for image in baypulse-api:ci baypulse-worker:ci; do
+                      user="$(docker run --rm --entrypoint whoami "$image")"
+                      if [ "$user" != "node" ]; then
+                          echo "::error::$image runs as $user, expected node"
+                          exit 1
+                      fi
+
+                      owners="$(docker run --rm --entrypoint stat "$image" -c '%U' dist dist/server.js node_modules package.json | sort -u)"
+                      if [ "$owners" != "root" ]; then
+                          echo "::error::$image app files are owned by: $owners (expected root only)"
+                          exit 1
+                      fi
+
+                      if docker run --rm --entrypoint sh "$image" -c 'touch dist/server.js' 2> /dev/null; then
+                          echo "::error::$image can modify its own code"
+                          exit 1
+                      fi
+
+                      echo "$image runs as node; its code is owned by root and read-only."
+                  done
+
+            # The image defaults to production, which refuses the template secrets, so boot it in development mode.
+            - name: Docker boot check (api image on port 4001)
+              run: |
+                  set -a
+                  . ./.env.example
+                  set +a
+                  export NODE_ENV=development PORT=4001
+
+                  # Pass each variable by name: docker --env-file would keep the quotes around MAIL_FROM.
+                  env_flags=""
+                  for name in $(grep -oE '^[A-Z0-9_]+=' .env.example | tr -d '='); do
+                      env_flags="$env_flags -e $name"
+                  done
+
+                  trap 'docker rm -f api-smoke > /dev/null 2>&1 || true' EXIT
+
+                  # Host networking lets the container reach the job's services on localhost.
+                  docker run -d --name api-smoke --init --network host $env_flags baypulse-api:ci
+
+                  for attempt in $(seq 1 30); do
+                      if curl -fsS http://127.0.0.1:4001/health; then
+                          break
+                      fi
+
+                      if [ "$attempt" -eq 30 ]; then
+                          echo "::error::container /health never returned 200"
+                          docker logs api-smoke
+                          exit 1
+                      fi
+
+                      sleep 1
+                  done
+
+                  ready_status="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4001/ready)"
+                  if [ "$ready_status" != "200" ]; then
+                      echo "::error::container /ready returned $ready_status, expected 200"
+                      docker logs api-smoke
+                      exit 1
+                  fi
+
+                  docker stop --time 35 api-smoke > /dev/null
+                  exit_code="$(docker inspect --format '{{.State.ExitCode}}' api-smoke)"
+                  if [ "$exit_code" != "0" ]; then
+                      echo "::error::container exited with code $exit_code on SIGTERM"
+                      docker logs api-smoke
+                      exit 1
+                  fi
+
+                  echo
+                  echo "Docker boot check passed: /health 200, /ready 200, clean exit on SIGTERM."
