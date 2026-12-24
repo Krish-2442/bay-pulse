@@ -53,4 +53,24 @@ describe('clientIp', () => {
 
         expect(await askIp('/with-secret', headers)).toBe(HOST_PROXY_SAW);
     });
+
+    it('finds the same visitor behind two proxies, whatever they spoof or whichever edge they hit', async () => {
+        const twoHopApp = express();
+        twoHopApp.set('trust proxy', 2);
+        twoHopApp.get('/', (req, res) => {
+            res.json({ ip: clientIp(req, undefined) });
+        });
+
+        const chains = [
+            `203.0.113.10, ${VISITOR}, 198.51.100.20`,
+            `203.0.113.11, ${VISITOR}, 198.51.100.21`,
+            `${VISITOR}, 198.51.100.20`,
+        ];
+
+        for (const chain of chains) {
+            const response = await request(twoHopApp).get('/').set('X-Forwarded-For', chain);
+
+            expect(response.body.ip).toBe(VISITOR);
+        }
+    });
 });
