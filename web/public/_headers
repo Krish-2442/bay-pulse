@@ -1,0 +1,13 @@
+# Applies to the static pages only; API responses set their own headers.
+# The sha256 value allows the inline theme script in index.html and must change with it.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Vy7XXQbpIEQU0wt6Fqjf5jXZkqeD4UJ3gIXWhqNJEf8=' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://*.razorpay.com; frame-src https://*.razorpay.com; form-action 'self' https://*.razorpay.com; base-uri 'self'; object-src 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
