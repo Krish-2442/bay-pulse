@@ -1,3 +1,12 @@
+import {
+    acceptInvitationUrl,
+    billingSettingsUrl,
+    carrierAppointmentUrl,
+    carrierMoneyUrl,
+    operatorLedgerUrl,
+    verifyEmailUrl,
+    yardBoardUrl,
+} from '../../src/infra/mail/email-links.js';
 import type { MailMessage } from '../../src/infra/mail/templates/index.js';
 
 export interface TemplateCase {
@@ -27,7 +36,7 @@ export const departure = {
     lumperPaise: 60_000,
     detentionBlocks: 3,
     detentionPaise: 150_000,
-    appointmentUrl: `${APP}/appointments/0193a1b2`,
+    appointmentUrl: carrierAppointmentUrl('0193a1b2'),
 };
 
 const subscription = {
@@ -35,7 +44,7 @@ const subscription = {
     periodEnd: '2027-01-02T09:00:00.000Z',
     timeZone: IST,
     pricePaise: 299_900,
-    billingUrl: `${APP}/billing`,
+    billingUrl: billingSettingsUrl(),
 };
 
 // One sample per template and variant: shared by the unit tests and the Mailpit preview.
@@ -45,9 +54,9 @@ export const TEMPLATE_CASES: TemplateCase[] = [
         message: {
             template: 'verify-email',
             to: TO,
-            data: { displayName: 'Asha Patil', verifyUrl: `${APP}/verify-email?token=abc` },
+            data: { displayName: 'Asha Patil', verifyUrl: verifyEmailUrl('abc') },
         },
-        actionUrl: `${APP}/verify-email?token=abc`,
+        actionUrl: verifyEmailUrl('abc'),
         expected: ['Asha Patil', 'expires in 24 hours'],
     },
     {
@@ -59,10 +68,10 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 organizationName: 'Sahyadri Logistics',
                 inviterName: 'Ravi Kulkarni',
                 role: 'CARRIER_DISPATCHER',
-                acceptUrl: `${APP}/invitations/accept?token=xyz`,
+                acceptUrl: acceptInvitationUrl('xyz'),
             },
         },
-        actionUrl: `${APP}/invitations/accept?token=xyz`,
+        actionUrl: acceptInvitationUrl('xyz'),
         expected: ['Sahyadri Logistics', 'Ravi Kulkarni', 'Carrier dispatcher', '7 days'],
     },
     {
@@ -80,10 +89,10 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 loadReference: 'LR-88213',
                 palletCount: 4,
                 graceMinutes: 15,
-                appointmentUrl: `${APP}/appointments/0193a1b2`,
+                appointmentUrl: carrierAppointmentUrl('0193a1b2'),
             },
         },
-        actionUrl: `${APP}/appointments/0193a1b2`,
+        actionUrl: carrierAppointmentUrl('0193a1b2'),
         expected: ['Bhiwandi DC-1', 'D-04 (reefer)', 'LR-88213', 'Thu, 3 Dec, 2026', '3:30'],
     },
     {
@@ -98,10 +107,10 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 startsAt: STARTS_AT,
                 loadReference: 'LR-88213',
                 graceMinutes: 15,
-                appointmentUrl: `${APP}/appointments/0193a1b2`,
+                appointmentUrl: carrierAppointmentUrl('0193a1b2'),
             },
         },
-        actionUrl: `${APP}/appointments/0193a1b2`,
+        actionUrl: carrierAppointmentUrl('0193a1b2'),
         expected: ['LR-88213', 'D-04', '15 minutes after the start time'],
     },
     {
@@ -118,10 +127,10 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 clockStartedAt: STARTS_AT,
                 freeMinutes: 120,
                 detentionBlockPaise: 50_000,
-                boardUrl: `${APP}/yard`,
+                boardUrl: yardBoardUrl('0193a1b5'),
             },
         },
-        actionUrl: `${APP}/yard`,
+        actionUrl: yardBoardUrl('0193a1b5'),
         expected: ['Sahyadri Logistics', 'free time of 2 h', '₹500.00', '4:30'],
     },
     {
@@ -136,10 +145,10 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 startsAt: STARTS_AT,
                 loadReference: 'LR-88213',
                 amountPaise: 150_000,
-                balancesUrl: `${APP}/balances`,
+                balancesUrl: carrierMoneyUrl(),
             },
         },
-        actionUrl: `${APP}/balances`,
+        actionUrl: carrierMoneyUrl(),
         expected: ['No-show fee', '₹1,500.00', 'grace period'],
     },
     {
@@ -154,10 +163,10 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 startsAt: STARTS_AT,
                 loadReference: 'LR-88213',
                 amountPaise: 75_000,
-                balancesUrl: `${APP}/balances`,
+                balancesUrl: carrierMoneyUrl(),
             },
         },
-        actionUrl: `${APP}/balances`,
+        actionUrl: carrierMoneyUrl(),
         expected: ['Late cancellation fee', '₹750.00', 'late-cancellation window'],
     },
     {
@@ -183,14 +192,14 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 gatewayPaymentId: 'pay_Q7mXc2LbT9',
                 capturedAt: STARTS_AT,
                 timeZone: IST,
-                paymentUrl: `${APP}/payments/0193a1b3`,
+                paymentUrl: carrierMoneyUrl(),
             },
         },
-        actionUrl: `${APP}/payments/0193a1b3`,
+        actionUrl: carrierMoneyUrl(),
         expected: ['₹12,345.50', 'UPI', 'pay_Q7mXc2LbT9'],
     },
     {
-        name: 'monthly-statement',
+        name: 'monthly-statement (carrier)',
         message: {
             template: 'monthly-statement',
             to: TO,
@@ -199,11 +208,27 @@ export const TEMPLATE_CASES: TemplateCase[] = [
                 counterpartyName: 'Bhiwandi DC-1 Operations',
                 month: '2026-11',
                 closingBalancePaise: 245_000,
-                statementsUrl: `${APP}/statements?month=2026-11`,
+                statementsUrl: carrierMoneyUrl(),
             },
         },
-        actionUrl: `${APP}/statements?month=2026-11`,
+        actionUrl: carrierMoneyUrl(),
         expected: ['November 2026', 'You owe ₹2,450.00'],
+    },
+    {
+        name: 'monthly-statement (operator)',
+        message: {
+            template: 'monthly-statement',
+            to: 'admin@bhiwandi.example',
+            data: {
+                recipient: 'OPERATOR',
+                counterpartyName: 'Sahyadri Logistics',
+                month: '2026-11',
+                closingBalancePaise: 245_000,
+                statementsUrl: operatorLedgerUrl('0193a1b4'),
+            },
+        },
+        actionUrl: operatorLedgerUrl('0193a1b4'),
+        expected: ['November 2026', '₹2,450.00 owed to you'],
     },
     {
         name: 'subscription-notice (activated)',

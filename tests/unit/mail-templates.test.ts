@@ -81,7 +81,7 @@ describe('transactional email templates', () => {
         const statement = {
             counterpartyName: 'Sahyadri Logistics',
             month: '2026-11',
-            statementsUrl: `${APP}/statements`,
+            statementsUrl: `${APP}/ledger`,
         };
 
         const operatorOwed = renderMonthlyStatement({

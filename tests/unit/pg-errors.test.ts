@@ -50,6 +50,42 @@ const deadlock = knownRequestError('P2034', {
     originalMessage: 'deadlock detected',
 });
 
+const prismaError = (code: string, message: string): Error =>
+    Object.assign(new Error(message), { name: 'PrismaClientKnownRequestError', code, meta: {} });
+
+// None of these reached PostgreSQL, so they carry no SQLSTATE.
+const WAIT_TIMEOUTS = [
+    {
+        name: 'P2024, no pooled connection in time',
+        error: prismaError(
+            'P2024',
+            'Timed out fetching a new connection from the connection pool.',
+        ),
+    },
+    {
+        name: 'P2028, transaction could not start',
+        error: prismaError(
+            'P2028',
+            'Transaction API error: Unable to start a transaction in the given time.',
+        ),
+    },
+    {
+        name: 'P2028, transaction outlived its limit',
+        error: prismaError(
+            'P2028',
+            'Transaction API error: A query cannot be executed on an expired transaction.',
+        ),
+    },
+    {
+        name: 'a full pg pool',
+        error: new Error('timeout exceeded when trying to connect'),
+    },
+    {
+        name: 'a pg connection that never opened',
+        error: new Error('Connection terminated due to connection timeout'),
+    },
+];
+
 describe('readDatabaseError', () => {
     it('reads the SQLSTATE and constraint from a wrapped statement error', () => {
         expect(readDatabaseError(overlap)).toEqual({
@@ -138,14 +174,24 @@ describe('mapDatabaseError', () => {
 
     it('maps contention, timeouts and lost connections to 503', () => {
         const lockTimeout = pgError('55P03', 'canceling statement due to lock timeout');
+        const statementTimeout = pgError('57014', 'canceling statement due to statement timeout');
         const unreachable = adapterError({ kind: 'DatabaseNotReachable', host: 'localhost' });
 
-        for (const error of [deadlock, lockTimeout, unreachable]) {
+        for (const error of [deadlock, lockTimeout, statementTimeout, unreachable]) {
             expect(mapDatabaseError(error)).toMatchObject({
                 code: 'DEPENDENCY_UNAVAILABLE',
                 statusCode: 503,
             });
         }
+    });
+
+    it.each(WAIT_TIMEOUTS)('maps $name to 503 without retrying it', ({ error }) => {
+        expect(mapDatabaseError(error)).toMatchObject({
+            code: 'DEPENDENCY_UNAVAILABLE',
+            statusCode: 503,
+        });
+        // Trying again at once would only join the same queue; the client decides when to retry.
+        expect(isRetryableTransactionError(error)).toBe(false);
     });
 
     it('leaves unrelated constraint and application errors to the caller', () => {
@@ -156,11 +202,35 @@ describe('mapDatabaseError', () => {
         );
 
         expect(mapDatabaseError(duplicateEmail)).toBeUndefined();
+        expect(mapDatabaseError(prismaError('P2025', 'Record not found'))).toBeUndefined();
         expect(mapDatabaseError(new Error('boom'))).toBeUndefined();
     });
 });
 
 describe('error handler', () => {
+    it.each(WAIT_TIMEOUTS)('answers 503 and hides the detail for $name', async ({ error }) => {
+        const app = express();
+        app.use(requestId);
+        app.get('/appointments', () => {
+            throw error;
+        });
+        app.use(errorHandler);
+
+        const response = await request(app)
+            .get('/appointments')
+            .set('X-Request-ID', 'wait-test-0001');
+
+        expect(response.status).toBe(503);
+        expect(response.body).toEqual({
+            success: false,
+            error: {
+                code: 'DEPENDENCY_UNAVAILABLE',
+                message: 'Database is busy, retry shortly',
+                requestId: 'wait-test-0001',
+            },
+        });
+    });
+
     it('answers a database conflict with the standard error envelope', async () => {
         const app = express();
         app.use(requestId);

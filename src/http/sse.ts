@@ -2,7 +2,7 @@ export const SSE_HEADERS: Record<string, string> = {
     'Content-Type': 'text/event-stream; charset=utf-8',
     // no-transform stops a proxy from compressing the stream, which would hold events back.
     'Cache-Control': 'no-cache, no-transform',
-    // Nginx-style proxies buffer responses unless told otherwise; Caddy uses flush_interval -1.
+    // Nginx-style proxies buffer responses unless told otherwise.
     'X-Accel-Buffering': 'no',
     // A stream owns its connection: once it ends the socket closes instead of idling, so a
     // draining server.close() never waits for it.

@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
-import { env } from '../../config/env.js';
 import { OrgStatus, OrgType, UserRole } from '../../generated/prisma/enums.js';
 import type { ValidationIssue } from '../../http/validate.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type Tx } from '../../infra/db/tx.js';
+import { acceptInvitationUrl } from '../../infra/mail/email-links.js';
 import { sendMail } from '../../infra/mail/mailer.js';
 import { redis } from '../../infra/redis/redis-client.js';
 import { AppError, resourceNotFound } from '../../shared/app-error.js';
@@ -187,9 +187,6 @@ export const createInvitation = async (
     };
     await redis.set(key, JSON.stringify(stored), 'EX', INVITE_TTL_SECONDS);
 
-    const acceptUrl = new URL('/invitations/accept', env.APP_ORIGIN);
-    acceptUrl.searchParams.set('token', token);
-
     await sendMail({
         template: 'invitation',
         to: input.email,
@@ -197,7 +194,7 @@ export const createInvitation = async (
             organizationName: organization.name,
             inviterName: inviter.displayName,
             role: input.role,
-            acceptUrl: acceptUrl.toString(),
+            acceptUrl: acceptInvitationUrl(token),
         },
     });
 

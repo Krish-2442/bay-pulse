@@ -5,6 +5,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { OrgStatus, type OrgType, type UserRole } from '../../generated/prisma/enums.js';
 import type { ValidationIssue } from '../../http/validate.js';
 import { prisma } from '../../infra/db/prisma-client.js';
+import { verifyEmailUrl } from '../../infra/mail/email-links.js';
 import { sendMail } from '../../infra/mail/mailer.js';
 import { redis } from '../../infra/redis/redis-client.js';
 import { AppError } from '../../shared/app-error.js';
@@ -189,13 +190,10 @@ export const register = async (input: RegisterBody): Promise<void> => {
     const key = `verify:${sha256Hex(token)}`;
     await redis.set(key, JSON.stringify(verification), 'EX', VERIFY_TOKEN_TTL_SECONDS);
 
-    const verifyUrl = new URL('/verify-email', env.APP_ORIGIN);
-    verifyUrl.searchParams.set('token', token);
-
     await sendMail({
         template: 'verify-email',
         to: input.email,
-        data: { displayName: input.displayName, verifyUrl: verifyUrl.toString() },
+        data: { displayName: input.displayName, verifyUrl: verifyEmailUrl(token) },
     });
 
     // Set only after a successful send, so a failed email can be retried straight away.

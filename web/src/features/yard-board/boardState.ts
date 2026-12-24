@@ -100,7 +100,8 @@ export function applyLiveAppointment(board: YardBoard, live: LiveAppointment): Y
 
     const yardQueue = board.yardQueue.filter((item) => item.id !== appointment.id);
 
-    if (appointment.status === 'CHECKED_IN') {
+    // The channel carries every day of the facility; the snapshot queue lists only this day's trucks
+    if (appointment.status === 'CHECKED_IN' && isOnThisDay) {
         yardQueue.push(appointment);
         yardQueue.sort(byCheckIn);
     }
