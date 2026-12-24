@@ -14,6 +14,7 @@ import type {
 } from '../src/generated/prisma/enums.js';
 import { closeDatabase, prisma } from '../src/infra/db/prisma-client.js';
 import { createLogger } from '../src/shared/logger.js';
+import { hashPassword } from '../src/shared/password.js';
 
 export const SEED_BOOKING_CODE = 'BHW1-7KQ2';
 export const DEMO_PASSWORD = 'BayPulse#2026';
@@ -22,6 +23,11 @@ export const DEMO_PASSWORD = 'BayPulse#2026';
 // hashing and every run writes identical rows; login verifies it like any other stored hash.
 const DEMO_PASSWORD_HASH =
     '$argon2id$v=19$m=19456,t=2,p=1$nQ8MWTvXIIHr3Db5SSiMeQ$p7KlX8yZUIFN6n2eSRT28Pd2+34SaEEI/7kRpxMS7CQ';
+
+const MIN_ADMIN_PASSWORD_LENGTH = 12;
+const MAX_ADMIN_PASSWORD_LENGTH = 128;
+// "postgres" is the Compose service name, for a seed run from inside a container.
+const LOCAL_DATABASE_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'postgres']);
 
 const HISTORY_DAYS = 30;
 const FUTURE_DAYS = 6;
@@ -277,7 +283,10 @@ const emptyPlan = (): SeedPlan => ({
 export const todayInKolkata = (): string =>
     new Intl.DateTimeFormat('en-CA', { timeZone: FACILITY.timezone }).format(new Date());
 
-export const buildSeedPlan = (anchorDate: string): SeedPlan => {
+export const buildSeedPlan = (
+    anchorDate: string,
+    platformAdminPasswordHash: string = DEMO_PASSWORD_HASH,
+): SeedPlan => {
     const rng = createRng(RNG_SEED);
     const plan = emptyPlan();
     const receivables: ReceivableLine[] = [];
@@ -291,12 +300,13 @@ export const buildSeedPlan = (anchorDate: string): SeedPlan => {
         key: string,
         user: Omit<Prisma.UserCreateManyInput, 'id' | 'passwordHash' | 'emailVerifiedAt'>,
         createdAt: Date,
+        passwordHash: string = DEMO_PASSWORD_HASH,
     ): string => {
         const id = seedId(`user:${key}`, createdAt);
         plan.users.push({
             id,
             ...user,
-            passwordHash: DEMO_PASSWORD_HASH,
+            passwordHash,
             emailVerifiedAt: addMinutes(createdAt, 5),
             createdAt,
         });
@@ -341,6 +351,7 @@ export const buildSeedPlan = (anchorDate: string): SeedPlan => {
             role: 'PLATFORM_ADMIN',
         },
         at(-60, 9 * 60),
+        platformAdminPasswordHash,
     );
 
     const carriers = new Map<CarrierKey, Carrier>();
@@ -796,9 +807,10 @@ const countRows = (plan: SeedPlan): SeedCounts => ({
 export const seedReferenceData = async (
     client: PrismaClient,
     anchorDate: string,
+    platformAdminPasswordHash?: string,
 ): Promise<SeedResult> => {
     // Built before the transaction opens, so no CPU work holds a connection idle in transaction.
-    const plan = buildSeedPlan(anchorDate);
+    const plan = buildSeedPlan(anchorDate, platformAdminPasswordHash);
 
     return client.$transaction(
         async (tx) => {
@@ -843,17 +855,71 @@ const resolveAnchorDate = (value: string | undefined): string => {
     return value;
 };
 
+/** Where the seed is about to write, and what the caller allowed. */
+export interface SeedTarget {
+    databaseUrl: string;
+    nodeEnv: string;
+    demoMode: boolean;
+    adminPassword: string | undefined;
+}
+
+const isLocalTarget = (target: SeedTarget): boolean => {
+    const { hostname } = new URL(target.databaseUrl);
+    return target.nodeEnv !== 'production' && LOCAL_DATABASE_HOSTS.has(hostname);
+};
+
+/**
+ * Null means the published demo password is fine. The platform admin can read every
+ * organization, so on any database that is not local it must get a private password.
+ */
+export const resolveAdminPassword = (target: SeedTarget): string | null => {
+    const password = target.adminPassword === '' ? undefined : target.adminPassword;
+    const isLocal = isLocalTarget(target);
+
+    if (!isLocal && !target.demoMode) {
+        throw new Error('Refusing to seed a database that is not local without DEMO_MODE=true');
+    }
+
+    if (password === undefined) {
+        if (isLocal) {
+            return null;
+        }
+
+        throw new Error(
+            'SEED_PLATFORM_ADMIN_PASSWORD is required for a database that is not local',
+        );
+    }
+
+    if (password === DEMO_PASSWORD) {
+        throw new Error(
+            'SEED_PLATFORM_ADMIN_PASSWORD must differ from the published demo password',
+        );
+    }
+
+    if (
+        password.length < MIN_ADMIN_PASSWORD_LENGTH ||
+        password.length > MAX_ADMIN_PASSWORD_LENGTH
+    ) {
+        throw new Error('SEED_PLATFORM_ADMIN_PASSWORD must be 12 to 128 characters long');
+    }
+
+    return password;
+};
+
 const main = async (): Promise<void> => {
     const logger = createLogger('seed');
 
-    // Demo users share one published password, so this data must never reach production.
-    if (env.NODE_ENV === 'production') {
-        throw new Error('Refusing to seed demo data when NODE_ENV=production');
-    }
+    const adminPassword = resolveAdminPassword({
+        databaseUrl: env.DATABASE_URL,
+        nodeEnv: env.NODE_ENV,
+        demoMode: env.DEMO_MODE,
+        adminPassword: process.env.SEED_PLATFORM_ADMIN_PASSWORD,
+    });
 
     try {
         const anchorDate = resolveAnchorDate(process.env.SEED_ANCHOR_DATE);
-        const result = await seedReferenceData(prisma, anchorDate);
+        const adminHash = adminPassword === null ? undefined : await hashPassword(adminPassword);
+        const result = await seedReferenceData(prisma, anchorDate, adminHash);
         const message =
             result.status === 'seeded'
                 ? 'Reference data seeded'

@@ -4,6 +4,7 @@ import { UserRole } from '../../generated/prisma/enums.js';
 import { validate } from '../../http/validate.js';
 import { rateLimitCaller, rateLimitFacility } from '../billing/entitlements.middleware.js';
 import { requireAuth, requireRole } from '../identity/auth.middleware.js';
+import { blockDemoAccounts } from '../identity/demo.middleware.js';
 import * as facilitiesController from './facilities.controller.js';
 import { resolveFacilityOperator } from './facilities.service.js';
 import {
@@ -50,6 +51,7 @@ export const createFacilitiesRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         operatorAdmin,
+        blockDemoAccounts,
         validate({ body: createFacilityBodySchema }),
         facilitiesController.createFacility,
     );
@@ -68,6 +70,7 @@ export const createFacilitiesRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         operatorAdmin,
+        blockDemoAccounts,
         validate({ params: facilityParamsSchema, body: updateFacilityBodySchema }),
         facilitiesController.updateFacility,
     );
@@ -85,6 +88,7 @@ export const createFacilitiesRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         operatorAdmin,
+        blockDemoAccounts,
         validate({ params: facilityParamsSchema, body: createDoorBodySchema }),
         facilitiesController.createDoor,
     );
@@ -93,6 +97,7 @@ export const createFacilitiesRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         operatorAdmin,
+        blockDemoAccounts,
         validate({ params: doorParamsSchema, body: updateDoorBodySchema }),
         facilitiesController.updateDoor,
     );

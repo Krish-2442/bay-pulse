@@ -4,6 +4,7 @@ import { UserRole } from '../../generated/prisma/enums.js';
 import { validate } from '../../http/validate.js';
 import { rateLimitCaller } from '../billing/entitlements.middleware.js';
 import { requireAuth, requireRole } from './auth.middleware.js';
+import { blockDemoAccounts } from './demo.middleware.js';
 import {
     acceptInvitationBodySchema,
     adminOrganizationsQuerySchema,
@@ -37,6 +38,7 @@ export const createOrgsRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         teamAdmin,
+        blockDemoAccounts,
         validate({ body: createInvitationBodySchema }),
         orgsController.createInvitation,
     );
@@ -54,6 +56,7 @@ export const createOrgsRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         teamAdmin,
+        blockDemoAccounts,
         validate({ params: teamMemberParamsSchema }),
         orgsController.removeTeamMember,
     );
@@ -71,6 +74,7 @@ export const createOrgsRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         platformAdmin,
+        blockDemoAccounts,
         validate({ params: organizationParamsSchema, body: updateOrganizationStatusBodySchema }),
         orgsController.updateOrganizationStatus,
     );

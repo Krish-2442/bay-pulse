@@ -4,6 +4,7 @@ import { UserRole } from '../../generated/prisma/enums.js';
 import { validate } from '../../http/validate.js';
 import { idempotency } from '../../infra/redis/idempotency.middleware.js';
 import { getCallerOrgId, requireAuth, requireRole } from '../identity/auth.middleware.js';
+import { blockDemoAccounts } from '../identity/demo.middleware.js';
 import * as billingController from './billing.controller.js';
 import { subscriptionCheckoutBodySchema, webhookEndpointBodySchema } from './billing.validation.js';
 import { rateLimitCaller, requireFeature } from './entitlements.middleware.js';
@@ -35,6 +36,7 @@ export const createBillingRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         operatorAdmin,
+        blockDemoAccounts,
         proOnly,
         validate({ body: webhookEndpointBodySchema }),
         billingController.saveWebhookEndpoint,
@@ -44,6 +46,7 @@ export const createBillingRouter = (): Router => {
         requireAuth,
         rateLimitCaller,
         operatorAdmin,
+        blockDemoAccounts,
         proOnly,
         billingController.deleteWebhookEndpoint,
     );
