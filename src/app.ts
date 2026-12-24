@@ -15,6 +15,7 @@ import { createApiDocsRouter } from './http/openapi-document.js';
 import { requestId } from './http/request-id.js';
 import { createRequestLogger } from './http/request-logger.js';
 import {
+    boardWriteGuard,
     BULL_BOARD_PATH,
     bullBoardContentSecurityPolicy,
     queueDashboard,
@@ -41,7 +42,7 @@ export interface AppDependencies {
 export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     const app = express();
 
-    // Exactly one reverse proxy (Caddy or the cluster gateway) sits in front of the API.
+    // One reverse proxy (the host's own) is trusted; rate limits read visitor IPs via clientIp().
     app.set('trust proxy', 1);
 
     app.use(requestId);
@@ -64,7 +65,13 @@ export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     app.use(createApiDocsRouter());
 
     // The session check runs first: no part of the dashboard, not even its assets, loads without it.
-    app.use(BULL_BOARD_PATH, requireQueueSession, bullBoardContentSecurityPolicy, queueDashboard);
+    app.use(
+        BULL_BOARD_PATH,
+        requireQueueSession,
+        boardWriteGuard,
+        bullBoardContentSecurityPolicy,
+        queueDashboard,
+    );
 
     app.use('/api/v1', createAuthRouter());
     app.use('/api/v1', createOrgsRouter());

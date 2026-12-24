@@ -19,6 +19,7 @@ export interface S3Settings {
     endpoint: string | undefined;
     accessKeyId: string;
     secretAccessKey: string;
+    forcePathStyle?: boolean;
 }
 
 export const PDF_CONTENT_TYPE = 'application/pdf';
@@ -39,11 +40,11 @@ export const buildS3ClientConfig = (settings: S3Settings): S3ClientConfig => {
         responseChecksumValidation: 'WHEN_REQUIRED',
     };
 
-    // A custom endpoint is Floci (or R2): the bucket goes in the path, since
-    // "baypulse-documents.localhost" does not resolve.
+    // Floci needs the bucket in the path, since "baypulse-documents.localhost" does not resolve.
+    // Tigris documents the opposite for newer buckets: each one on its own subdomain.
     if (settings.endpoint !== undefined) {
         config.endpoint = settings.endpoint;
-        config.forcePathStyle = true;
+        config.forcePathStyle = settings.forcePathStyle ?? true;
     }
 
     return config;
@@ -55,6 +56,7 @@ export const s3SettingsFor = (endpoint: string | undefined): S3Settings => {
         endpoint,
         accessKeyId: env.AWS_ACCESS_KEY_ID,
         secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+        forcePathStyle: env.S3_FORCE_PATH_STYLE,
     };
 };
 

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
+import { clientIp } from '../../http/client-ip.js';
 import { AppError } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
 import { consumeSlidingWindow, type SlidingWindowResult } from './sliding-window-limiter.js';
@@ -54,8 +55,7 @@ export const rateLimit = (resolveRule: RateLimitRuleResolver): RequestHandler =>
 };
 
 const ipRule = async (req: Request): Promise<RateLimitRule> => {
-    // With trust proxy = 1, req.ip is the client address the edge proxy saw, not the proxy's.
-    return { key: `rl:ip:${req.ip ?? 'unknown'}`, limit: IP_LIMIT_PER_MINUTE };
+    return { key: `rl:ip:${clientIp(req)}`, limit: IP_LIMIT_PER_MINUTE };
 };
 
 /** 20 requests per minute per client IP, for the routes a caller uses before signing in. */

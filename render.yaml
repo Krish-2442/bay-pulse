@@ -1,0 +1,96 @@
+# Free hosting for the API with embedded workers. The web app is served by Cloudflare Pages.
+services:
+    - type: keyvalue
+      name: baypulse-redis
+      plan: free
+      region: singapore
+      # Job queues lose work if keys are evicted, so a full store must refuse writes instead.
+      maxmemoryPolicy: noeviction
+      persistenceMode: 'off'
+      # Empty list: reachable only from services in this workspace, never from the internet.
+      ipAllowList: []
+
+    - type: web
+      name: baypulse-api
+      runtime: docker
+      plan: free
+      region: singapore
+      branch: main
+      # Without a target the last Dockerfile stage is built, which is the api image.
+      dockerfilePath: ./Dockerfile
+      dockerContext: .
+      # Not /ready: that queries PostgreSQL and would keep the free database awake all day.
+      healthCheckPath: /health
+      autoDeployTrigger: checksPass
+      envVars:
+          - key: PORT
+            value: '4000'
+          - key: LOG_LEVEL
+            value: info
+          - key: EMBEDDED_WORKERS
+            value: 'true'
+          - key: DEMO_MODE
+            value: 'true'
+          - key: NO_SHOW_SWEEP_INTERVAL_MS
+            value: '21600000'
+          - key: DATABASE_CONNECT_TIMEOUT_MS
+            value: '10000'
+          - key: REDIS_URL
+            fromService:
+                type: keyvalue
+                name: baypulse-redis
+                property: connectionString
+          - key: AWS_REGION
+            value: auto
+          - key: AWS_ENDPOINT_URL
+            value: https://t3.storage.dev
+          - key: S3_FORCE_PATH_STYLE
+            value: 'false'
+          - key: MAIL_TRANSPORT
+            value: brevo
+          - key: MAIL_SUPPRESS_RESERVED_DOMAINS
+            value: 'true'
+          - key: MAIL_DAILY_LIMIT
+            value: '250'
+          - key: SIGNUP_DAILY_LIMIT
+            value: '30'
+          # Allowed in production only together with DEMO_MODE: orders are made without Razorpay,
+          # and a payment still counts only after a signed webhook.
+          - key: PAYMENT_GATEWAY
+            value: stub
+
+          # Typed into the dashboard when the Blueprint is created; never stored in the repository.
+          - key: APP_ORIGIN
+            sync: false
+          - key: API_ORIGIN
+            sync: false
+          - key: CORS_ORIGINS
+            sync: false
+          - key: DATABASE_URL
+            sync: false
+          - key: JWT_ACCESS_SECRET
+            sync: false
+          - key: WEBHOOK_SECRET_ENC_KEY
+            sync: false
+          - key: EDGE_PROXY_SECRET
+            sync: false
+          - key: GOOGLE_CLIENT_ID
+            sync: false
+          - key: GOOGLE_CLIENT_SECRET
+            sync: false
+          - key: GITHUB_CLIENT_ID
+            sync: false
+          - key: GITHUB_CLIENT_SECRET
+            sync: false
+          - key: RAZORPAY_WEBHOOK_SECRET
+            sync: false
+          - key: AWS_ACCESS_KEY_ID
+            sync: false
+          - key: AWS_SECRET_ACCESS_KEY
+            sync: false
+          - key: S3_BUCKET
+            sync: false
+          - key: BREVO_API_KEY
+            sync: false
+          - key: MAIL_FROM
+            sync: false

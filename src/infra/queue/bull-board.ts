@@ -4,6 +4,8 @@ import { ExpressAdapter } from '@bull-board/express';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import helmet from 'helmet';
 
+import { env } from '../../config/env.js';
+import { AppError } from '../../shared/app-error.js';
 import { getQueue, QUEUE_NAMES } from './queues.js';
 
 export const BULL_BOARD_PATH = '/admin/queues';
@@ -22,13 +24,29 @@ const buildDashboard = (): RequestHandler => {
     // Must equal the mount path in app.ts, or the UI's asset and API URLs 404.
     serverAdapter.setBasePath(BULL_BOARD_PATH);
     createBullBoard({
-        queues: QUEUE_NAMES.map((name) => new BullMQAdapter(getQueue(name))),
+        queues: QUEUE_NAMES.map((name) => {
+            // Hides the retry, clean and remove buttons, and refuses those API calls with 405.
+            return new BullMQAdapter(getQueue(name), { readOnlyMode: env.DEMO_MODE });
+        }),
         serverAdapter,
     });
 
     const router: RequestHandler = serverAdapter.getRouter();
     return router;
 };
+
+/** Refuses every write before it reaches the dashboard, whatever its own routes check. */
+export const createBoardWriteGuard = (readOnly: boolean): RequestHandler => {
+    return (req: Request, _res: Response, next: NextFunction): void => {
+        if (readOnly && req.method !== 'GET' && req.method !== 'HEAD') {
+            throw new AppError('FORBIDDEN', 'The queue dashboard is read-only here', 403);
+        }
+
+        next();
+    };
+};
+
+export const boardWriteGuard: RequestHandler = createBoardWriteGuard(env.DEMO_MODE);
 
 /**
  * Built on the first authorised request: building it opens the queues' Redis connection, which

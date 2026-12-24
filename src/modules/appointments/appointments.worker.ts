@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { AppointmentStatus } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { getQueue } from '../../infra/queue/queues.js';
+import { expireStalePayments } from '../billing/payments.service.js';
 import { MONTHLY_STATEMENTS_JOB, queueMonthlyStatements } from '../documents/documents.service.js';
 import { previousMonth } from '../documents/statement-source.js';
 import { announceAppointmentChange } from '../stream/stream-events.js';
@@ -189,7 +190,8 @@ export const processMaintenanceJob = async (job: Job): Promise<string> => {
     switch (job.name) {
         case SWEEPER_JOB: {
             const marked = await sweepMissedNoShows();
-            return `marked ${marked} missed appointments as no-show`;
+            const expired = await expireStalePayments();
+            return `marked ${marked} missed appointments as no-show, expired ${expired} payments`;
         }
         case MONTHLY_STATEMENTS_JOB: {
             const month = previousMonth(new Date());

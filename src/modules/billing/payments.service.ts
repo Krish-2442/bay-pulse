@@ -124,6 +124,7 @@ export const PAYMENT_EXPIRY_JOB = 'payment-expiry';
 export const PAYMENT_EXPIRY_MINUTES = 30;
 
 const PAYMENT_EXPIRY_MS = PAYMENT_EXPIRY_MINUTES * 60_000;
+const STALE_PAYMENT_BATCH_SIZE = 100;
 
 const logger = createLogger('payments');
 
@@ -418,6 +419,27 @@ export const expirePayment = async (paymentId: string): Promise<boolean> => {
 
         return changed > 0;
     });
+};
+
+/** Safety net for expiry timers lost with Redis: expires abandoned checkouts, oldest first. */
+export const expireStalePayments = async (): Promise<number> => {
+    const stale = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id
+          FROM payments
+         WHERE status = 'CREATED'
+           AND created_at <= now() - ${PAYMENT_EXPIRY_MINUTES}::int * interval '1 minute'
+         ORDER BY created_at, id
+         LIMIT ${STALE_PAYMENT_BATCH_SIZE}::int
+    `;
+    let expired = 0;
+
+    for (const payment of stale) {
+        if (await expirePayment(payment.id)) {
+            expired += 1;
+        }
+    }
+
+    return expired;
 };
 
 export const toPaymentMethod = (gatewayMethod: string): PaymentMethod => {

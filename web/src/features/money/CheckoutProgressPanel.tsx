@@ -72,8 +72,8 @@ function PaymentConfirmationStatus({ checkout, operatorName }: ConfirmationProps
 function StubGatewayNotice({ checkout, operatorName }: ConfirmationProps) {
     return (
         <div className="flex flex-col gap-4">
-            <FormAlert tone="info" title="Local test gateway">
-                No payment window opens in local development. This order settles when a signed
+            <FormAlert tone="info" title="Test gateway">
+                No payment window opens here and no money moves. This order settles when a signed
                 capture webhook for it reaches the API, exactly like a real Razorpay confirmation.
             </FormAlert>
             <dl className="grid grid-cols-3 gap-x-4 gap-y-2.5 text-body sm:max-w-xl">
