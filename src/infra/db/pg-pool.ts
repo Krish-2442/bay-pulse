@@ -10,7 +10,7 @@ export const pgPool = new pg.Pool({
     application_name: 'baypulse',
     max: 10,
     // Bounded so a hung database cannot pile up waiting clients behind readiness probes.
-    connectionTimeoutMillis: 2_000,
+    connectionTimeoutMillis: env.DATABASE_CONNECT_TIMEOUT_MS,
     idleTimeoutMillis: 30_000,
 });
 

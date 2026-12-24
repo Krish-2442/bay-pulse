@@ -12,8 +12,6 @@ const GUARDED_SECRETS = [
     'GOOGLE_CLIENT_SECRET',
     'GITHUB_CLIENT_ID',
     'GITHUB_CLIENT_SECRET',
-    'RAZORPAY_KEY_ID',
-    'RAZORPAY_KEY_SECRET',
     'RAZORPAY_WEBHOOK_SECRET',
 ] as const;
 
@@ -25,6 +23,13 @@ const emptyToUndefined = (value: unknown): unknown => (value === '' ? undefined 
 const parseOrigins = (value: string): string[] => {
     const origins = value.split(',').map((origin) => origin.trim());
     return origins.filter((origin) => origin.length > 0);
+};
+
+const booleanFlag = (fallback: 'true' | 'false') => {
+    return z
+        .enum(['true', 'false'])
+        .default(fallback)
+        .transform((value) => value === 'true');
 };
 
 const envShape = z.object({
@@ -39,6 +44,8 @@ const envShape = z.object({
 
     // Least-privilege app role only; the owner (migration) credentials stay with the Prisma CLI.
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    // A serverless database needs longer than 2 s to accept its first connection after sleeping.
+    DATABASE_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(2_000),
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
 
     JWT_ACCESS_SECRET: z.string().min(32),
@@ -50,8 +57,9 @@ const envShape = z.object({
     GITHUB_CLIENT_SECRET: z.string().min(1),
 
     PAYMENT_GATEWAY: z.enum(['stub', 'razorpay']).default('stub'),
-    RAZORPAY_KEY_ID: z.string().startsWith('rzp_'),
-    RAZORPAY_KEY_SECRET: z.string().min(1),
+    // The stub gateway needs no keys; the razorpay gateway refuses these placeholders below.
+    RAZORPAY_KEY_ID: z.string().startsWith('rzp_').default('rzp_test_replace_me'),
+    RAZORPAY_KEY_SECRET: z.string().min(1).default('replace-me'),
     RAZORPAY_WEBHOOK_SECRET: z.string().min(16),
 
     AWS_REGION: z.string().min(1),
@@ -61,6 +69,9 @@ const envShape = z.object({
     S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
     // Presigned links are signed for this host (SigV4 covers Host); unset means AWS_ENDPOINT_URL.
     S3_PUBLIC_ENDPOINT: z.preprocess(emptyToUndefined, z.url().optional()),
+    // Only matters with a custom endpoint: Floci needs path-style URLs, Tigris documents only
+    // bucket subdomains for new buckets.
+    S3_FORCE_PATH_STYLE: booleanFlag('true'),
 
     // brevo sends over HTTPS (port 443) for hosts that block outbound SMTP ports.
     MAIL_TRANSPORT: z.enum(['smtp', 'brevo']).default('smtp'),
@@ -84,6 +95,13 @@ const envShape = z.object({
 
     // Every 5 minutes by default; production runs it far less often so a free database can sleep.
     NO_SHOW_SWEEP_INTERVAL_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(300_000),
+
+    // Runs the queue workers inside the API process, for hosts with no separate worker service.
+    EMBEDDED_WORKERS: booleanFlag('false'),
+    // Public demo: shared .test logins cannot change accounts, and the queue dashboard is read-only.
+    DEMO_MODE: booleanFlag('false'),
+    // Shared with the edge proxy; only requests carrying it may state the visitor's IP address.
+    EDGE_PROXY_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
 });
 
 const envSchema = envShape.superRefine((env, ctx) => {
@@ -115,8 +133,9 @@ const envSchema = envShape.superRefine((env, ctx) => {
         return;
     }
 
-    if (env.PAYMENT_GATEWAY === 'stub') {
-        const message = 'the stub gateway never takes real payments';
+    // Fine for a public demo, where no money may move; captures still need a signed webhook.
+    if (env.PAYMENT_GATEWAY === 'stub' && !env.DEMO_MODE) {
+        const message = 'the stub gateway never takes real payments; only DEMO_MODE may use it';
         ctx.addIssue({ code: 'custom', path: ['PAYMENT_GATEWAY'], message });
     }
 

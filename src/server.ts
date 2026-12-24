@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { shutdownBudgetFor } from './config/shutdown-budget.js';
 import { pgPool, pingDatabase } from './infra/db/pg-pool.js';
 import { closeDatabase } from './infra/db/prisma-client.js';
 import { closeMailer, verifyMailer } from './infra/mail/mailer.js';
@@ -13,12 +14,14 @@ import { closeSubscriber, subscriber } from './infra/redis/pubsub.js';
 import { closeRedis, pingRedis, redis } from './infra/redis/redis-client.js';
 import { stopAcceptingStreams } from './modules/stream/stream.service.js';
 import { createLogger } from './shared/logger.js';
+import { runStartupCatchUp } from './startup-catch-up.js';
+import { startWorkers, type WorkerRuntime } from './worker-runtime.js';
 
-const DRAIN_TIMEOUT_MS = 25_000;
-const FORCED_EXIT_MS = 30_000;
+const budget = shutdownBudgetFor(env.EMBEDDED_WORKERS);
 
 const logger = createLogger('api');
 let draining = false;
+let workerRuntime: WorkerRuntime | null = null;
 
 pgPool.on('error', (error) => logger.warn({ err: error }, 'Idle PostgreSQL client error'));
 redis.on('error', (error) => logger.warn({ err: error }, 'Redis connection error'));
@@ -59,19 +62,25 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
 
     // Backstop if a close hangs; unref so the timer alone can't keep the process alive
     const forcedExit = setTimeout(() => {
-        logger.fatal('Shutdown exceeded 30 s, forcing exit');
+        logger.fatal({ afterMs: budget.forcedExitMs }, 'Shutdown took too long, forcing exit');
         process.exit(1);
-    }, FORCED_EXIT_MS);
+    }, budget.forcedExitMs);
     forcedExit.unref();
 
-    const drained = closeServer(server, DRAIN_TIMEOUT_MS);
+    // close() also drops idle keep-alive sockets, so only requests in progress are waited for
+    const drained = closeServer(server, budget.httpDrainMs);
 
     // SSE streams never end on their own, so close them now and let browsers reconnect elsewhere
     const endedStreams = stopAcceptingStreams();
     logger.info({ endedStreams }, 'Live streams told to reconnect');
 
     await drained;
-    // Only after the drain, so no request is still sending mail or adding jobs
+
+    if (workerRuntime !== null) {
+        await workerRuntime.stop(budget.workerDrainMs);
+    }
+
+    // Only after both drains, so nothing is still sending mail or adding jobs
     closeMailer();
     await closeQueues();
     await Promise.allSettled([closeDatabase(), closeRedis(), closeSubscriber()]);
@@ -89,6 +98,12 @@ server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, nodeEnv: env.NODE_ENV }, 'API listening');
     // Not fatal: a mail outage only makes email routes 503
     void verifyMailer();
+
+    // After listen, so a slow database or Redis never delays the host's health check
+    if (env.EMBEDDED_WORKERS) {
+        workerRuntime = startWorkers();
+        void runStartupCatchUp();
+    }
 });
 
 // npm/tsx can relay a second Ctrl+C mid-drain; the draining flag ignores it

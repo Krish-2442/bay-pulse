@@ -254,6 +254,31 @@ export const queueMonthlyStatements = async (month: string): Promise<number> => 
     return pairs.length;
 };
 
+/**
+ * Queues only the statements that are not stored yet, so a restart later in the month never
+ * renders or emails one twice. The carrier copy is uploaded last: if it exists, both do.
+ */
+export const queueMissingStatements = async (month: string): Promise<number> => {
+    const pairs = await findStatementPairs(month);
+    let queued = 0;
+
+    for (const pair of pairs) {
+        const key = statementObjectKey(pair.operatorOrgId, pair.carrierOrgId, month, 'CARRIER');
+
+        if (await objectExists(key)) {
+            continue;
+        }
+
+        const data: StatementJobData = { ...pair, month };
+        const jobId = statementJobId(pair.operatorOrgId, pair.carrierOrgId, month);
+
+        await requestDocument(STATEMENT_JOB, data, jobId);
+        queued += 1;
+    }
+
+    return queued;
+};
+
 /** Upsert keeps one schedule however many worker replicas start. */
 export const scheduleMonthlyStatements = async (): Promise<void> => {
     await getQueue('maintenance').upsertJobScheduler(

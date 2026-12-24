@@ -85,6 +85,22 @@ describe('S3 client settings', () => {
         expect(aws.forcePathStyle).toBeUndefined();
     });
 
+    it('puts the bucket in the host name when path-style is off', async () => {
+        const client = new S3Client(
+            buildS3ClientConfig({
+                region: 'auto',
+                endpoint: 'https://storage.example',
+                accessKeyId: 'test',
+                secretAccessKey: 'test',
+                forcePathStyle: false,
+            }),
+        );
+        const { url } = await presignGetPdf('receipts/a.pdf', 'a.pdf', 60, client);
+
+        expect(new URL(url).host).toBe(`${env.S3_BUCKET}.storage.example`);
+        expect(new URL(url).pathname).toBe('/receipts/a.pdf');
+    });
+
     it('sends a region body on CreateBucket everywhere except us-east-1', () => {
         expect(createBucketInput('docs', 'us-east-1')).toEqual({ Bucket: 'docs' });
         expect(createBucketInput('docs', 'ap-south-1')).toEqual({
