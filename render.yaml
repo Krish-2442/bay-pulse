@@ -29,7 +29,7 @@ services:
             value: info
           # Render's edge and its internal router each append an address to X-Forwarded-For.
           - key: TRUST_PROXY_HOPS
-            value: '2'
+            value: '3'
           - key: EMBEDDED_WORKERS
             value: 'true'
           - key: DEMO_MODE
