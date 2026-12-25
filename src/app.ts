@@ -42,8 +42,8 @@ export interface AppDependencies {
 export const createApp = ({ logger, readiness }: AppDependencies): Express => {
     const app = express();
 
-    // One reverse proxy (the host's own) is trusted; rate limits read visitor IPs via clientIp().
-    app.set('trust proxy', 1);
+    // Only the host's own proxies are trusted; rate limits read visitor IPs via clientIp().
+    app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
     app.use(requestId);
     app.use(createRequestLogger(logger));

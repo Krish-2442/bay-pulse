@@ -64,7 +64,7 @@ const WAKE_BUDGET_MS = 75_000;
 const WAKE_RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
 const WAKE_MAX_ATTEMPTS = 12;
 const WAKING_MESSAGE = 'BayPulse is starting up. Try again in a moment.';
-// What Vite, Caddy or a hosting edge answers while nothing is listening behind it yet
+// What Vite, Cloudflare or Render answers while nothing is listening behind it yet
 const GATEWAY_STATUSES = [500, 502, 503, 504, 520, 521, 522, 523, 524];
 // The edge refused these before the API saw them; after a 504 or a timeout the API may already
 // have rotated the cookie, and sending the old one again would revoke the whole session
@@ -228,7 +228,7 @@ async function readApiError(response: Response): Promise<ApiError> {
 
 async function sendFetch(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
     try {
-        // Same-origin /api in dev (Vite proxy) and prod (Caddy); include keeps the rt cookie flowing either way
+        // Same-origin /api in dev (Vite proxy) and prod (Cloudflare Pages); include keeps the rt cookie flowing either way
         return await fetch(url, {
             ...init,
             credentials: 'include',

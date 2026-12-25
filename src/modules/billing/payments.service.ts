@@ -9,6 +9,7 @@ import {
 } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type LockRows, type Tx } from '../../infra/db/tx.js';
+import { carrierMoneyUrl } from '../../infra/mail/email-links.js';
 import { EMAIL_JOB_NAME } from '../../infra/mail/email.worker.js';
 import type { MailMessage } from '../../infra/mail/mailer.js';
 import { paymentGateway } from '../../infra/payment/payment-adapter.js';
@@ -155,8 +156,6 @@ const dependencyUnavailable = (error: unknown, what: string): AppError => {
     logger.warn({ err: error }, `${what} unavailable`);
     return new AppError('DEPENDENCY_UNAVAILABLE', `${what} is temporarily unavailable`, 503);
 };
-
-const appUrl = (path: string): string => new URL(path, env.APP_ORIGIN).toString();
 
 const toPayment = (row: PaymentRow): Payment => {
     return {
@@ -629,7 +628,7 @@ const queueReceiptEmails = async (paymentId: string): Promise<void> => {
                 gatewayPaymentId,
                 capturedAt: capturedAt.toISOString(),
                 timeZone: context.timezone,
-                paymentUrl: appUrl(`/carrier/payments?payment=${paymentId}`),
+                paymentUrl: carrierMoneyUrl(),
             },
         };
         const jobId = emailJobId(paymentReceiptEmailSource(paymentId), recipient.id);

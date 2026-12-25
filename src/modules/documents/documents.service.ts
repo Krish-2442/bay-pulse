@@ -1,4 +1,3 @@
-import { env } from '../../config/env.js';
 import {
     AppointmentEventType,
     AppointmentStatus,
@@ -6,6 +5,7 @@ import {
     type DoorType,
 } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
+import { carrierMoneyUrl, operatorLedgerUrl } from '../../infra/mail/email-links.js';
 import { EMAIL_JOB_NAME } from '../../infra/mail/email.worker.js';
 import type { MailMessage } from '../../infra/mail/mailer.js';
 import {
@@ -238,8 +238,6 @@ const dependencyUnavailable = (error: unknown, what: string): AppError => {
     return new AppError('DEPENDENCY_UNAVAILABLE', `${what} is temporarily unavailable`, 503);
 };
 
-const appUrl = (path: string): string => new URL(path, env.APP_ORIGIN).toString();
-
 /** One render job per pair; the ids make a retried schedule run add nothing twice. */
 export const queueMonthlyStatements = async (month: string): Promise<number> => {
     const pairs = await findStatementPairs(month);
@@ -317,13 +315,21 @@ export const queueStatementEmails = async (
 
     const source = statementEmailSource(data.operatorOrgId, data.carrierOrgId, data.month);
     const copies = [
-        { recipient: 'OPERATOR' as const, users: operator.users, other: carrier },
-        { recipient: 'CARRIER' as const, users: carrier.users, other: operator },
+        {
+            recipient: 'OPERATOR' as const,
+            users: operator.users,
+            other: carrier,
+            statementsUrl: operatorLedgerUrl(carrier.id),
+        },
+        {
+            recipient: 'CARRIER' as const,
+            users: carrier.users,
+            other: operator,
+            statementsUrl: carrierMoneyUrl(),
+        },
     ];
 
     for (const copy of copies) {
-        const path = `/statements?counterpartyOrgId=${copy.other.id}&month=${data.month}`;
-
         for (const user of copy.users) {
             const message: MailMessage = {
                 template: 'monthly-statement',
@@ -333,7 +339,7 @@ export const queueStatementEmails = async (
                     counterpartyName: copy.other.name,
                     month: data.month,
                     closingBalancePaise,
-                    statementsUrl: appUrl(path),
+                    statementsUrl: copy.statementsUrl,
                 },
             };
 

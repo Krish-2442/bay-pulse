@@ -17,7 +17,7 @@ import type { AdminOrganization, OrganizationStatus, OrganizationType } from './
 import { OrganizationStatusDialog } from './OrganizationStatusDialog';
 
 const SEARCH_DEBOUNCE_MS = 300;
-// Served by the API (proxied by Vite in dev, Caddy in production), not by the SPA router
+// Served by the API (proxied by Vite in dev, Cloudflare Pages in production), not by the SPA router
 const QUEUE_DASHBOARD_PATH = '/admin/queues';
 
 function StatusBadge({ status }: { status: OrganizationStatus }) {

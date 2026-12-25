@@ -36,6 +36,9 @@ const envShape = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+    // Exact number of proxies the host puts in front of the API. Too low and visitors share a
+    // proxy's rate limit; too high and a client can spoof its address with X-Forwarded-For.
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
     APP_ORIGIN: z.url(),
     // OAuth callback base, registered character for character with each provider; never taken
     // from the Host header. Equals APP_ORIGIN in production, where one origin serves both.

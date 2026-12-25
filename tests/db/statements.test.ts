@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import '../../src/shared/bigint-json.js';
 import { createApp } from '../../src/app.js';
+import { carrierMoneyUrl, operatorLedgerUrl } from '../../src/infra/mail/email-links.js';
 import { emailJobId, statementEmailSource, statementJobId } from '../../src/infra/queue/job-ids.js';
 import { getQueue } from '../../src/infra/queue/queues.js';
 import { closeRedis, redis } from '../../src/infra/redis/redis-client.js';
@@ -115,7 +116,9 @@ describe('monthly statements', () => {
             template: 'monthly-statement',
             data: { recipient: 'OPERATOR', month, closingBalancePaise: 72_500 },
         });
+        expect(operatorEmail?.data.data.statementsUrl).toBe(operatorLedgerUrl(yard.carrierId));
         expect(carrierEmail?.data.data.recipient).toBe('CARRIER');
+        expect(carrierEmail?.data.data.statementsUrl).toBe(carrierMoneyUrl());
     });
 
     it('answers STATEMENT_NOT_FOUND for a month never generated and hides other tenants', async () => {

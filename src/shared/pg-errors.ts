@@ -107,6 +107,16 @@ const UNAVAILABLE_KINDS: Set<string> = new Set([
     'SocketTimeout',
 ]);
 
+// Prisma gave up waiting: no pooled connection in time (P2024), or an interactive transaction
+// that could not start or outlived its limit (P2028).
+const WAIT_TIMEOUT_CODES: Set<string> = new Set(['P2024', 'P2028']);
+
+// pg-pool raises plain Errors with no code, so the message is the only thing to match on.
+const POOL_TIMEOUT_MESSAGES: readonly string[] = [
+    'timeout exceeded when trying to connect',
+    'Connection terminated due to connection timeout',
+];
+
 const isObject = (value: unknown): value is ErrorShape =>
     typeof value === 'object' && value !== null;
 
@@ -156,6 +166,23 @@ const readPgError = (error: ErrorShape): DatabaseErrorInfo | undefined => {
 const isTransient = (info: DatabaseErrorInfo): boolean =>
     UNAVAILABLE_STATES.has(info.sqlState ?? '') || UNAVAILABLE_KINDS.has(info.kind ?? '');
 
+/** The request never got its turn on a connection, so PostgreSQL has no SQLSTATE to report. */
+const isWaitTimeout = (error: unknown): boolean => {
+    if (!(error instanceof Error)) {
+        return false;
+    }
+
+    if ('code' in error && typeof error.code === 'string' && WAIT_TIMEOUT_CODES.has(error.code)) {
+        return true;
+    }
+
+    return POOL_TIMEOUT_MESSAGES.some((message) => error.message.includes(message));
+};
+
+const databaseBusy = (): AppError => {
+    return new AppError('DEPENDENCY_UNAVAILABLE', 'Database is busy, retry shortly', 503);
+};
+
 export const readDatabaseError = (error: unknown): DatabaseErrorInfo | undefined => {
     if (!isObject(error)) {
         return undefined;
@@ -176,7 +203,7 @@ export const mapDatabaseError = (error: unknown): AppError | undefined => {
     const info = readDatabaseError(error);
 
     if (!info) {
-        return undefined;
+        return isWaitTimeout(error) ? databaseBusy() : undefined;
     }
 
     const { sqlState, constraint } = info;
@@ -196,7 +223,7 @@ export const mapDatabaseError = (error: unknown): AppError | undefined => {
     }
 
     if (isTransient(info)) {
-        return new AppError('DEPENDENCY_UNAVAILABLE', 'Database is busy, retry shortly', 503);
+        return databaseBusy();
     }
 
     return undefined;

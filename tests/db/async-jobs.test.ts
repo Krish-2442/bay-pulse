@@ -7,6 +7,7 @@ import '../../src/shared/bigint-json.js';
 import { createApp } from '../../src/app.js';
 import type { AppointmentStatus } from '../../src/generated/prisma/enums.js';
 import { prisma } from '../../src/infra/db/prisma-client.js';
+import { carrierAppointmentUrl, carrierMoneyUrl } from '../../src/infra/mail/email-links.js';
 import { attachDeadLetter } from '../../src/infra/queue/dead-letter.js';
 import {
     deadLetterJobId,
@@ -124,6 +125,7 @@ describe('jobs queued after a booking commits', () => {
         const confirmation = waiting.find((job) => job.data.to === dispatcher.email);
 
         expect(confirmation?.data.template).toBe('booking-confirmation');
+        expect(confirmation?.data.data.appointmentUrl).toBe(carrierAppointmentUrl(appointmentId));
     });
 });
 
@@ -151,6 +153,7 @@ describe('no-show check', () => {
         );
         expect(feeEmail?.data.template).toBe('appointment-fee');
         expect(feeEmail?.data.data.feeType).toBe('NO_SHOW');
+        expect(feeEmail?.data.data.balancesUrl).toBe(carrierMoneyUrl());
     });
 
     it('leaves a truck that already checked in alone', async () => {

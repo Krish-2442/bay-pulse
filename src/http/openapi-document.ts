@@ -100,8 +100,8 @@ const nonceSource = (_req: IncomingMessage, res: ServerResponse): string => {
 const docsContentSecurityPolicy = helmet.contentSecurityPolicy({
     directives: {
         scriptSrc: ["'self'", nonceSource],
-        // Production is HTTPS-only behind Caddy; on http://localhost Safari would upgrade the
-        // spec fetch to https and fail.
+        // Cloudflare Pages and Render already serve only HTTPS; on http://localhost Safari would
+        // upgrade the spec fetch to https and fail.
         upgradeInsecureRequests: null,
     },
 });

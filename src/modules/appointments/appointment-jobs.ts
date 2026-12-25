@@ -1,8 +1,12 @@
 import type { JobsOptions } from 'bullmq';
 
-import { env } from '../../config/env.js';
 import { UserRole, type AppointmentStatus, type DoorType } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
+import {
+    carrierAppointmentUrl,
+    carrierMoneyUrl,
+    yardBoardUrl,
+} from '../../infra/mail/email-links.js';
 import { EMAIL_JOB_NAME } from '../../infra/mail/email.worker.js';
 import type { MailMessage } from '../../infra/mail/mailer.js';
 import {
@@ -110,8 +114,6 @@ const listRecipients = (organizationId: string, roles: UserRole[]): Promise<Reci
     });
 };
 
-const appUrl = (path: string): string => new URL(path, env.APP_ORIGIN).toString();
-
 /**
  * One job per recipient. With a source (a timer job), every id is deterministic, so a retried
  * timer re-adds ids BullMQ already holds and nobody receives a second copy.
@@ -147,7 +149,7 @@ const bookingConfirmation = (context: JobContext, to: string): MailMessage => ({
         loadReference: context.loadReference,
         palletCount: context.palletCount,
         graceMinutes: context.graceMinutes,
-        appointmentUrl: appUrl(`/appointments/${context.id}`),
+        appointmentUrl: carrierAppointmentUrl(context.id),
     },
 });
 
@@ -161,7 +163,7 @@ const appointmentReminder = (context: JobContext, to: string): MailMessage => ({
         startsAt: context.startsAt.toISOString(),
         loadReference: context.loadReference,
         graceMinutes: context.graceMinutes,
-        appointmentUrl: appUrl(`/appointments/${context.id}`),
+        appointmentUrl: carrierAppointmentUrl(context.id),
     },
 });
 
@@ -177,7 +179,7 @@ const detentionAlert = (context: JobContext, clockStartedAt: Date, to: string): 
         clockStartedAt: clockStartedAt.toISOString(),
         freeMinutes: context.freeMinutes,
         detentionBlockPaise: context.detentionBlockPaise,
-        boardUrl: appUrl(`/facilities/${context.facilityId}/board`),
+        boardUrl: yardBoardUrl(context.facilityId),
     },
 });
 
@@ -196,7 +198,7 @@ const feeNotice = (
         startsAt: context.startsAt.toISOString(),
         loadReference: context.loadReference,
         amountPaise,
-        balancesUrl: appUrl('/balances'),
+        balancesUrl: carrierMoneyUrl(),
     },
 });
 
@@ -222,7 +224,7 @@ const departureSummary = (
         lumperPaise: departure.lumperPaise,
         detentionBlocks: departure.detentionBlocks,
         detentionPaise: departure.detentionPaise,
-        appointmentUrl: appUrl(`/appointments/${context.id}`),
+        appointmentUrl: carrierAppointmentUrl(context.id),
     },
 });
 

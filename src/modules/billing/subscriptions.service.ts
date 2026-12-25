@@ -2,6 +2,7 @@ import { env } from '../../config/env.js';
 import { PaymentStatus, PlanCode, UserRole } from '../../generated/prisma/enums.js';
 import { prisma } from '../../infra/db/prisma-client.js';
 import { withTx, type LockRows, type Tx } from '../../infra/db/tx.js';
+import { billingSettingsUrl } from '../../infra/mail/email-links.js';
 import { EMAIL_JOB_NAME } from '../../infra/mail/email.worker.js';
 import type { MailMessage } from '../../infra/mail/mailer.js';
 import type { SubscriptionNotice } from '../../infra/mail/templates/subscription-notice.js';
@@ -99,8 +100,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NOTICE_FALLBACK_TIME_ZONE = 'Asia/Kolkata';
 
 const logger = createLogger('subscriptions');
-
-const appUrl = (path: string): string => new URL(path, env.APP_ORIGIN).toString();
 
 const toCheckout = (paymentId: string, orderId: string): Checkout => {
     return { paymentId, orderId, amountPaise: PRO_PRICE_PAISE, keyId: env.RAZORPAY_KEY_ID };
@@ -354,7 +353,7 @@ const queueNotice = async (
                 periodEnd: periodEnd.toISOString(),
                 timeZone,
                 pricePaise: PRO_PRICE_PAISE,
-                billingUrl: appUrl('/settings/billing'),
+                billingUrl: billingSettingsUrl(),
             },
         };
         const source = subscriptionNoticeEmailSource(notice, subscriptionId);

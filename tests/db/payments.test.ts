@@ -5,6 +5,7 @@ import '../../src/shared/bigint-json.js';
 import { createApp } from '../../src/app.js';
 import { env } from '../../src/config/env.js';
 import { prisma } from '../../src/infra/db/prisma-client.js';
+import { carrierMoneyUrl } from '../../src/infra/mail/email-links.js';
 import { signedCaptureWebhook, signedWebhook } from '../../src/infra/payment/webhook-simulator.js';
 import {
     emailJobId,
@@ -188,6 +189,7 @@ describe('signed webhook capture', () => {
         const emailId = emailJobId(paymentReceiptEmailSource(payment.id), yard.dispatcher.userId);
         const emailJob = await getQueue('emails').getJob(emailId);
         expect(emailJob?.data.template).toBe('payment-receipt');
+        expect(emailJob?.data.data.paymentUrl).toBe(carrierMoneyUrl());
         expect(await getQueue('documents').getJob(receiptJobId(payment.id))).toBeDefined();
         expect(
             await getQueue('billing-timers').getJob(paymentExpiryJobId(payment.id)),
