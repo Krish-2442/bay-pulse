@@ -44,8 +44,8 @@ export function StatementsPanel({ counterparties, counterpartyLabel }: Statement
             <div className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-4 shadow-sm">
                 {counterparties.length === 0 ? (
                     <p className="text-body text-ink-2">
-                        Statements appear once you have a balance with a{' '}
-                        {counterpartyLabel.toLowerCase()}.
+                        Statements appear once you have a balance with{' '}
+                        {counterpartyLabel === 'Operator' ? 'an operator' : 'a carrier'}.
                     </p>
                 ) : (
                     <div className="flex flex-wrap items-end gap-3">
