@@ -80,7 +80,7 @@ function friendlyErrorFor(error: ApiError, timeZone: string): FriendlyError | nu
 
             return {
                 title: 'This step no longer applies.',
-                detail: `${error.message} The details below now show the current state.`,
+                detail: `${error.message}. The details below now show the current state.`,
             };
         case 'REQUEST_IN_PROGRESS':
             return {
