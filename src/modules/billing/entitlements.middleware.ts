@@ -45,7 +45,7 @@ const facilityRule = async (
         throw new AppError('NOT_FOUND', 'Resource not found', 404);
     }
 
-    // The facility owner's plan sets the limit (decision 8.4 A), and one counter per pair means
+    // The facility owner's plan sets the limit, and one counter per pair means
     // polling one warehouse never spends the carrier's budget at another.
     return { key: `rl:${auth.orgId}:${operatorOrgId}`, limit: operator.limits.requestsPerMinute };
 };
