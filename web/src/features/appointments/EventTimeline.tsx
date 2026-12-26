@@ -12,9 +12,20 @@ function readReason(details: AppointmentEvent['details']): string | null {
     return typeof reason === 'string' ? reason : null;
 }
 
-function actorLabel(actorUserId: string | null): string {
-    // A null actor means a background timer acted (no-show check, sweeper)
-    return actorUserId === null ? 'System timer' : `User ${actorUserId.slice(-8)}`;
+function actorLabel(event: AppointmentEvent): string {
+    if (event.actorUserId !== null) {
+        return `User ${event.actorUserId.slice(-8)}`;
+    }
+
+    // A null actor means no signed-in user acted, so the event type tells which system did
+    switch (event.eventType) {
+        case 'PAYMENT_CAPTURED':
+            return 'Payment gateway';
+        case 'NO_SHOW':
+            return 'System timer';
+        default:
+            return 'System';
+    }
 }
 
 export function EventTimeline({ events, timeZone }: EventTimelineProps) {
@@ -42,8 +53,7 @@ export function EventTimeline({ events, timeZone }: EventTimelineProps) {
                         </p>
                         <p className="text-meta text-ink-3 tabular-nums">
                             {formatLocalDay(event.occurredAt, timeZone)} ·{' '}
-                            {formatLocalTime(event.occurredAt, timeZone)} ·{' '}
-                            {actorLabel(event.actorUserId)}
+                            {formatLocalTime(event.occurredAt, timeZone)} · {actorLabel(event)}
                         </p>
                         {reason !== null && <p className="text-meta text-ink-2">{reason}</p>}
                     </li>

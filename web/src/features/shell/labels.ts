@@ -13,8 +13,7 @@ export const ORGANIZATION_TYPE_LABELS: Record<Organization['type'], string> = {
 };
 
 export const ROLE_NEXT_STEPS: Record<UserRole, string> = {
-    OPERATOR_ADMIN:
-        'Next: add your facility and dock doors, then share its booking code with your carriers.',
+    OPERATOR_ADMIN: 'Manage your facilities, live yard board, appointments, and carrier billing.',
     GATE_CLERK: 'Open the Live Yard Board to follow every door and the yard queue in real time.',
     CARRIER_DISPATCHER:
         'Next: look up a facility by its booking code and book your first dock appointment.',
