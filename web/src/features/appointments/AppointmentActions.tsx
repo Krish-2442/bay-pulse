@@ -13,7 +13,12 @@ import { ApiError, fieldError } from '../../lib/apiClient';
 import { useDoors } from '../settings/facilityQueries';
 import { formatDuration } from '../yard-board/facilityTime';
 import { ActionErrorAlert } from './ActionErrorAlert';
-import { appointmentKeys, refreshAfterChange, runYardAction } from './appointmentQueries';
+import {
+    appointmentKeys,
+    refreshAfterChange,
+    runYardAction,
+    useAppointmentEvents,
+} from './appointmentQueries';
 import {
     ACTION_DONE_MESSAGES,
     canCancelStatus,
@@ -285,6 +290,7 @@ function WaiveFeeDialog({ appointment, isPending, error, onSubmit, onClose }: Pa
  */
 export function AppointmentActions({ appointment, canRunYard, isAdmin }: AppointmentActionsProps) {
     const queryClient = useQueryClient();
+    const eventsQuery = useAppointmentEvents(appointment.id);
     const [panel, setPanel] = useState<ActionPanel>('none');
     const [departure, setDeparture] = useState<Departure | null>(null);
     const [doneMessage, setDoneMessage] = useState<string | null>(null);
@@ -323,7 +329,10 @@ export function AppointmentActions({ appointment, canRunYard, isAdmin }: Appoint
     const step = nextStepFor(status);
     const isOpen = isOpenStatus(status);
     const showCancel = isAdmin && canCancelStatus(status);
-    const showWaive = isAdmin && canWaiveFeeStatus(status);
+    const events = eventsQuery.data?.items ?? [];
+    const isFeeWaived = events.some((event) => event.eventType === 'FEE_WAIVED');
+    // Event details do not always carry the fee amount, so the API still answers "no fee" cases
+    const showWaive = isAdmin && canWaiveFeeStatus(status) && !isFeeWaived;
     const isDialogPanel = panel === 'cancel' || panel === 'waive-fee';
     const isStepPending = mutation.isPending && mutation.variables?.kind === step;
     const panelProps: PanelProps = {
