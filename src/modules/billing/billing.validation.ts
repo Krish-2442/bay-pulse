@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { PaymentMethod, PaymentStatus, PlanCode } from '../../generated/prisma/enums.js';
 import { idSchema, pageOf, timestampSchema } from '../../http/openapi/common.openapi.js';
 
-// Mirrors payments_amount_paise_check (> 0) and stays inside PostgreSQL INTEGER.
+// Mirrors payments_amount_positive_check (> 0) and stays inside PostgreSQL INTEGER.
 export const positivePaiseSchema = z.int().min(1).max(2_147_483_647);
 
 // Razorpay ids (order_..., pay_...) are stored in varchar(40) columns.
@@ -65,7 +65,7 @@ export const paymentSchema = z
         gatewayPaymentId: gatewayIdSchema.nullable().meta({ description: 'Set once captured' }),
         createdAt: timestampSchema,
         capturedAt: timestampSchema.nullable().meta({
-            description: 'Capture time reported by the gateway; set once captured',
+            description: 'Database timestamp saved when the capture is recorded; null until then',
         }),
     })
     .meta({ id: 'Payment', description: 'A carrier settlement payment to one operator' });

@@ -144,7 +144,7 @@ const raceOnPaymentRow = async <A, B>(
     return Promise.all([firstResult, secondResult]);
 };
 
-describe('race 7.5: payment capture versus expiry', () => {
+describe('payment capture versus expiry', () => {
     it('posts exactly one journal for ten parallel deliveries of the same capture', async () => {
         const checkout = await openCheckout();
 

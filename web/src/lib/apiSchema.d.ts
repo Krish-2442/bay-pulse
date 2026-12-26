@@ -1980,7 +1980,7 @@ export interface components {
              * @example 2026-12-02T09:30:00.000Z
              */
             createdAt: string;
-            /** @description Capture time reported by the gateway; set once captured */
+            /** @description Database timestamp saved when the capture is recorded; null until then */
             capturedAt: string | null;
         };
         /** @description The PDF is still being generated; retry shortly */

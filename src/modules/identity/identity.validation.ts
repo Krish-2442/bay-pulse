@@ -8,7 +8,7 @@ import {
     timestampSchema,
 } from '../../http/openapi/common.openapi.js';
 
-// Matches the users_email_lower_check constraint, so lookups never depend on letter case.
+// Matches the users_email_lowercase_check constraint, so lookups never depend on letter case.
 const emailSchema = z
     .email()
     .max(254)

@@ -108,7 +108,7 @@ const unbalancedJournals = async (appointmentIds: string[]): Promise<number> => 
     return rows[0]?.unbalanced ?? -1;
 };
 
-describe('race 7.3: check-in versus no-show', () => {
+describe('check-in versus no-show', () => {
     it('lets exactly one of ten parallel check-ins of the same truck win', async () => {
         const yard = await createBookingYard();
         const id = await seedBooking(yard, dryDoor(yard, 0), 10 * 60_000);
