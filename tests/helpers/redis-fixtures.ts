@@ -6,6 +6,7 @@ import { prisma } from '../../src/infra/db/prisma-client.js';
 import { redis } from '../../src/infra/redis/redis-client.js';
 import { signAccessToken, type AccessClaims } from '../../src/modules/identity/token.service.js';
 import { newId } from '../../src/shared/ids.js';
+import { uniqueEmail } from './db-fixtures.js';
 
 export interface Caller {
     claims: AccessClaims;
@@ -38,9 +39,18 @@ export const grantPro = async (orgId: string, secondsLeft = 30 * 24 * 60 * 60): 
     `;
 };
 
-/** Access token only: requireAuth needs a valid JWT and an existing organization, no user row. */
+/** A user row with a matching access token: requireAuth compares the two on every request. */
 export const callerFor = async (orgId: string | null, role: UserRole | null): Promise<Caller> => {
-    const claims: AccessClaims = { userId: newId(), role, orgId };
+    const user = await prisma.user.create({
+        data: {
+            email: uniqueEmail(),
+            displayName: 'Rahul Patil',
+            organizationId: orgId,
+            role,
+            emailVerifiedAt: new Date(),
+        },
+    });
+    const claims: AccessClaims = { userId: user.id, role, orgId };
     return { claims, bearer: `Bearer ${await signAccessToken(claims)}` };
 };
 

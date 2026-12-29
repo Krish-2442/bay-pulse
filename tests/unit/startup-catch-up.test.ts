@@ -1,7 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { shutdownBudgetFor } from '../../src/config/shutdown-budget.js';
-import { runWithCooldown, type CooldownStore } from '../../src/startup-catch-up.js';
+import {
+    DEMO_TOP_UP_COOLDOWN_SECONDS,
+    DEMO_TOP_UP_TIMEOUT_MS,
+    runWithCooldown,
+    SWEEP_COOLDOWN_SECONDS,
+    type CooldownStore,
+} from '../../src/startup-catch-up.js';
 
 const HOST_KILLS_AFTER_MS = 30_000;
 
@@ -67,5 +73,89 @@ describe('shutdown budget', () => {
 
     it('keeps the long request drain for an API without workers', () => {
         expect(shutdownBudgetFor(false).httpDrainMs).toBe(25_000);
+    });
+});
+
+describe('demo top-up before the workers', () => {
+    const calls: string[] = [];
+
+    const loadStartup = async (demoMode: string, redisStatus = 'ready') => {
+        calls.length = 0;
+
+        vi.resetModules();
+        vi.stubEnv('DEMO_MODE', demoMode);
+        vi.doMock('../../src/infra/redis/redis-client.js', () => ({
+            redis: {
+                status: redisStatus,
+                once: () => undefined,
+                set: async (key: string, _value: string, _mode: string, ttlSeconds: number) => {
+                    calls.push(`claim ${key} ${ttlSeconds}`);
+                    return 'OK';
+                },
+            },
+        }));
+        vi.doMock('../../src/demo-top-up.js', () => ({
+            topUpDemoData: async () => {
+                calls.push('top-up');
+                return null;
+            },
+        }));
+        vi.doMock('../../src/modules/appointments/appointments.worker.js', () => ({
+            sweepMissedNoShows: async () => 0,
+        }));
+        vi.doMock('../../src/modules/billing/payments.service.js', () => ({
+            expireStalePayments: async () => 0,
+        }));
+        vi.doMock('../../src/modules/documents/documents.service.js', () => ({
+            queueMissingStatements: async () => 0,
+        }));
+
+        return import('../../src/startup-catch-up.js');
+    };
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllEnvs();
+        vi.doUnmock('../../src/infra/redis/redis-client.js');
+        vi.doUnmock('../../src/demo-top-up.js');
+        vi.doUnmock('../../src/modules/appointments/appointments.worker.js');
+        vi.doUnmock('../../src/modules/billing/payments.service.js');
+        vi.doUnmock('../../src/modules/documents/documents.service.js');
+        vi.resetModules();
+    });
+
+    it('tops up under a 6-hour cooldown, the same as the no-show sweep', async () => {
+        const { topUpDemoBeforeWorkers } = await loadStartup('true');
+
+        await topUpDemoBeforeWorkers();
+
+        expect(calls).toEqual(['claim catchup:demo-top-up 21600', 'top-up']);
+        expect(DEMO_TOP_UP_COOLDOWN_SECONDS).toBe(SWEEP_COOLDOWN_SECONDS);
+    });
+
+    it('does nothing outside demo mode', async () => {
+        const { topUpDemoBeforeWorkers } = await loadStartup('false');
+
+        await topUpDemoBeforeWorkers();
+
+        expect(calls).toEqual([]);
+    });
+
+    it('gives up after 20 seconds without Redis, so the workers still start', async () => {
+        const { topUpDemoBeforeWorkers } = await loadStartup('true', 'connecting');
+        vi.useFakeTimers();
+        let finished = false;
+
+        const waiting = topUpDemoBeforeWorkers().then(() => {
+            finished = true;
+        });
+        await vi.advanceTimersByTimeAsync(DEMO_TOP_UP_TIMEOUT_MS - 1);
+        const finishedEarly = finished;
+        await vi.advanceTimersByTimeAsync(1);
+        await waiting;
+
+        expect(DEMO_TOP_UP_TIMEOUT_MS).toBe(20_000);
+        expect(finishedEarly).toBe(false);
+        expect(calls).toEqual([]);
     });
 });

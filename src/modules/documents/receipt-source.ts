@@ -44,7 +44,7 @@ export interface ReceivableLine {
 }
 
 export const loadReceiptSource = async (paymentId: string): Promise<ReceiptSource | null> => {
-    // Dwell is printed only for a truck that both checked in and departed (rules 8.1 / 8.2).
+    // Dwell is printed only for a truck that both checked in and departed.
     const rows = await prisma.$queryRaw<ReceiptSource[]>`
         SELECT p.id AS "paymentId",
                p.amount_paise AS "amountPaise",

@@ -6,14 +6,15 @@ import { errorHandler } from '../../src/http/error-handler.js';
 import { requestId } from '../../src/http/request-id.js';
 import {
     assertTenantAccess,
+    createRequireAuth,
     getAuth,
-    requireAuth,
     requireRole,
+    type Membership,
 } from '../../src/modules/identity/auth.middleware.js';
 import { signAccessToken, type AccessClaims } from '../../src/modules/identity/token.service.js';
 import { AppError } from '../../src/shared/app-error.js';
 
-// Org-less callers only: requireAuth skips the organization lookup, so no Redis or Postgres.
+// Org-less callers with a stubbed membership lookup, so no Redis or Postgres is needed.
 const platformAdmin: AccessClaims = {
     userId: '019ad4c2-5e1a-7b3f-9c2d-4f8e6a1b2c3d',
     role: 'PLATFORM_ADMIN',
@@ -28,6 +29,13 @@ const onboardingUser: AccessClaims = {
 
 const OPERATOR_ORG = '019ad4c2-6f2b-7c4e-8d3e-5a9f7b2c3d4e';
 const CARRIER_ORG = '019ad4c2-8b4d-7e6a-8f5a-7c1b9d4e5f6a';
+
+const memberships = new Map<string, Membership>([
+    [platformAdmin.userId, { organizationId: null, role: platformAdmin.role }],
+    [onboardingUser.userId, { organizationId: null, role: null }],
+]);
+
+const requireAuth = createRequireAuth(async (userId) => memberships.get(userId) ?? null);
 
 const buildApp = (): Express => {
     const app = express();
@@ -81,6 +89,24 @@ describe('requireAuth', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual(platformAdmin);
+    });
+
+    it('answers 401 when the account is gone or its organization or role has changed', async () => {
+        const app = buildApp();
+        const stale: AccessClaims[] = [
+            { ...platformAdmin, userId: '019ad4c2-9c5e-7f7b-9a6b-8d2c0e5f6a7b' },
+            { ...onboardingUser, role: 'PLATFORM_ADMIN' },
+            { ...onboardingUser, role: 'GATE_CLERK', orgId: OPERATOR_ORG },
+        ];
+
+        for (const claims of stale) {
+            const response = await request(app)
+                .get('/whoami')
+                .set('Authorization', await bearer(claims));
+
+            expect(response.status).toBe(401);
+            expect(response.body.error.code).toBe('UNAUTHENTICATED');
+        }
     });
 });
 

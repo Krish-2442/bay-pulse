@@ -1,9 +1,12 @@
+import { env } from './config/env.js';
+import { topUpDemoData } from './demo-top-up.js';
 import { redis } from './infra/redis/redis-client.js';
 import { sweepMissedNoShows } from './modules/appointments/appointments.worker.js';
 import { expireStalePayments } from './modules/billing/payments.service.js';
 import { queueMissingStatements } from './modules/documents/documents.service.js';
 import { previousMonth } from './modules/documents/statement-source.js';
 import { createLogger } from './shared/logger.js';
+import { withTimeout } from './shared/timeout.js';
 
 /** Remembers in Redis that a task ran recently, so frequent restarts do not repeat it. */
 export interface CooldownStore {
@@ -16,6 +19,10 @@ export type CatchUpOutcome = 'ran' | 'skipped' | 'failed';
 export const SWEEP_COOLDOWN_SECONDS = 6 * 60 * 60;
 // Shorter than the month it covers, so a statement whose job failed gets another chance.
 export const STATEMENTS_COOLDOWN_SECONDS = 24 * 60 * 60;
+// Never longer than the sweep's, or a sweep could run without a top-up before it.
+export const DEMO_TOP_UP_COOLDOWN_SECONDS = SWEEP_COOLDOWN_SECONDS;
+// Covers a sleeping database: up to 10 s to connect, then a transaction of at most 5 s.
+export const DEMO_TOP_UP_TIMEOUT_MS = 20_000;
 
 const logger = createLogger('catch-up');
 
@@ -72,6 +79,44 @@ const sweepOverdueWork = async (): Promise<string> => {
     const payments = await expireStalePayments();
 
     return `marked ${noShows} no-shows, expired ${payments} payments`;
+};
+
+const topUpDemo = async (): Promise<string> => {
+    const result = await topUpDemoData();
+
+    if (result === null) {
+        return 'skipped: no demo facility';
+    }
+
+    const { completed, booked, proExtended } = result;
+    return `completed ${completed} visits, added ${booked} bookings, Pro extended: ${proExtended}`;
+};
+
+const topUpWithCooldown = async (): Promise<void> => {
+    await waitForRedis();
+    await runWithCooldown(
+        redisCooldowns,
+        'catchup:demo-top-up',
+        DEMO_TOP_UP_COOLDOWN_SECONDS,
+        topUpDemo,
+    );
+};
+
+/**
+ * Runs before the workers start, because an overdue no-show sweep fires as soon as they do and
+ * would mark every overdue demo booking. Never throws and never waits longer than the timeout.
+ */
+export const topUpDemoBeforeWorkers = async (): Promise<void> => {
+    if (!env.DEMO_MODE) {
+        return;
+    }
+
+    try {
+        await withTimeout(topUpWithCooldown(), DEMO_TOP_UP_TIMEOUT_MS, 'Demo top-up');
+    } catch (error) {
+        // Not cancelled: a slow top-up still finishes, and its row locks keep it safe beside a sweep.
+        logger.warn({ err: error }, 'Demo top-up still running; starting the workers without it');
+    }
 };
 
 /**

@@ -272,6 +272,24 @@ describe('Google sign-in', () => {
         expect(tokenRequests).toHaveLength(exchangesBefore);
     });
 
+    it('returns to the sign-in page when the user presses Cancel at the provider', async () => {
+        const attempt = await startAttempt('google');
+        const exchangesBefore = tokenRequests.length;
+
+        const cancelled = await request(app)
+            .get('/api/v1/auth/oauth/google/callback')
+            .query({ state: attempt.state, error: 'access_denied' })
+            .set('Cookie', attempt.cookie);
+
+        expect(cancelled.status).toBe(302);
+        expect(cancelled.headers.location).toBe(`${process.env.APP_ORIGIN}/login`);
+        expect(setCookieNamed(cancelled.headers, 'oauth_flow')).toContain(
+            'Expires=Thu, 01 Jan 1970',
+        );
+        expect(setCookieNamed(cancelled.headers, 'rt')).toBeUndefined();
+        expect(tokenRequests).toHaveLength(exchangesBefore);
+    });
+
     it('rejects a replayed ID token and an unverified email, creating no account', async () => {
         const email = uniqueEmail();
         const sub = String(numericId());

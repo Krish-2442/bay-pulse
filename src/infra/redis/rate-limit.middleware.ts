@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
-import { clientIp } from '../../http/client-ip.js';
+import { clientIp, rateLimitAddress } from '../../http/client-ip.js';
 import { AppError } from '../../shared/app-error.js';
 import { createLogger } from '../../shared/logger.js';
 import { consumeSlidingWindow, type SlidingWindowResult } from './sliding-window-limiter.js';
@@ -15,6 +15,7 @@ export type RateLimitRuleResolver = (req: Request, res: Response) => Promise<Rat
 
 export const RATE_LIMIT_WINDOW_MS = 60_000;
 export const IP_LIMIT_PER_MINUTE = 20;
+export const SESSION_LIMIT_PER_MINUTE = 120;
 
 const logger = createLogger('rate-limit');
 
@@ -55,8 +56,19 @@ export const rateLimit = (resolveRule: RateLimitRuleResolver): RequestHandler =>
 };
 
 const ipRule = async (req: Request): Promise<RateLimitRule> => {
-    return { key: `rl:ip:${clientIp(req)}`, limit: IP_LIMIT_PER_MINUTE };
+    return { key: `rl:ip:${rateLimitAddress(clientIp(req))}`, limit: IP_LIMIT_PER_MINUTE };
+};
+
+const sessionRule = async (req: Request): Promise<RateLimitRule> => {
+    const key = `rl:session:${rateLimitAddress(clientIp(req))}`;
+    return { key, limit: SESSION_LIMIT_PER_MINUTE };
 };
 
 /** 20 requests per minute per client IP, for the routes a caller uses before signing in. */
 export const rateLimitByIp: RequestHandler = rateLimit(ipRule);
+
+/**
+ * Refresh and logout count on their own: every page load refreshes, and an office behind one IP
+ * address must not use up its sign-in attempts, or lose the ability to sign out, by reloading.
+ */
+export const rateLimitSessionByIp: RequestHandler = rateLimit(sessionRule);

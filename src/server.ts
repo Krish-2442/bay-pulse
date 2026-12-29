@@ -14,7 +14,7 @@ import { closeSubscriber, subscriber } from './infra/redis/pubsub.js';
 import { closeRedis, pingRedis, redis } from './infra/redis/redis-client.js';
 import { stopAcceptingStreams } from './modules/stream/stream.service.js';
 import { createLogger } from './shared/logger.js';
-import { runStartupCatchUp } from './startup-catch-up.js';
+import { runStartupCatchUp, topUpDemoBeforeWorkers } from './startup-catch-up.js';
 import { startWorkers, type WorkerRuntime } from './worker-runtime.js';
 
 const budget = shutdownBudgetFor(env.EMBEDDED_WORKERS);
@@ -89,6 +89,18 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     process.exit(0);
 };
 
+const startEmbeddedWorkers = async (): Promise<void> => {
+    await topUpDemoBeforeWorkers();
+
+    // A shutdown that began meanwhile has already looked for workers to stop.
+    if (draining) {
+        return;
+    }
+
+    workerRuntime = startWorkers();
+    await runStartupCatchUp();
+};
+
 server.on('error', (error) => {
     logger.fatal({ err: error }, 'HTTP server failed');
     process.exit(1);
@@ -101,8 +113,7 @@ server.listen(env.PORT, () => {
 
     // After listen, so a slow database or Redis never delays the host's health check
     if (env.EMBEDDED_WORKERS) {
-        workerRuntime = startWorkers();
-        void runStartupCatchUp();
+        void startEmbeddedWorkers();
     }
 });
 

@@ -10,8 +10,10 @@ import type { OrgType, UserRole } from '../../src/generated/prisma/enums.js';
 import { prisma } from '../../src/infra/db/prisma-client.js';
 import type { MailMessage } from '../../src/infra/mail/mailer.js';
 import { closeRedis, redis } from '../../src/infra/redis/redis-client.js';
+import { latestInvitationKey } from '../../src/modules/identity/orgs.service.js';
 import {
     issueRefreshToken,
+    newOpaqueToken,
     sha256Hex,
     signAccessToken,
 } from '../../src/modules/identity/token.service.js';
@@ -88,6 +90,26 @@ const latestInviteTokenFor = (email: string): string => {
     return token;
 };
 
+const invite = (from: Account, email: string, role: UserRole = 'GATE_CLERK') => {
+    return api('post', '/invitations', from).send({ email, role });
+};
+
+/** What the browser does after joining: a new token that names the current organization. */
+const withFreshToken = async (account: Account): Promise<Account> => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: account.id } });
+    const claims = { userId: user.id, role: user.role, orgId: user.organizationId };
+
+    return {
+        ...account,
+        orgId: user.organizationId,
+        bearer: `Bearer ${await signAccessToken(claims)}`,
+    };
+};
+
+const accept = (invitee: Account, token: string) => {
+    return api('post', '/invitations/accept', invitee).send({ token });
+};
+
 const idsOf = (items: Array<{ id: string }>): string[] => items.map((item) => item.id);
 
 describe('onboarding: POST /organizations', () => {
@@ -95,11 +117,11 @@ describe('onboarding: POST /organizations', () => {
         const newcomer = await createAccount(null, null);
         const name = uniqueName();
 
-        const onboard = (type: OrgType, orgName: string) => {
-            return api('post', '/organizations', newcomer).send({ type, name: orgName });
+        const onboard = (account: Account, type: OrgType, orgName: string) => {
+            return api('post', '/organizations', account).send({ type, name: orgName });
         };
-        const created = await onboard('OPERATOR', name);
-        const again = await onboard('CARRIER', uniqueName());
+        const created = await onboard(newcomer, 'OPERATOR', name);
+        const again = await onboard(await withFreshToken(newcomer), 'CARRIER', uniqueName());
 
         expect(created.status).toBe(201);
         expect(created.body.data).toMatchObject({
@@ -119,9 +141,14 @@ describe('onboarding: POST /organizations', () => {
             return api('post', '/organizations', newcomer).send({ type: 'CARRIER', name });
         });
         const responses = await Promise.all(racers);
-        const statuses = responses.map((response) => response.status).sort();
+        const created = responses.filter((response) => response.status === 201);
+        const refused = responses.filter((response) => response.status !== 201);
 
-        expect(statuses).toEqual([201, 409, 409, 409, 409]);
+        expect(created).toHaveLength(1);
+        // 409 from the guarded update, or 401 when the token was already outdated on arrival.
+        for (const response of refused) {
+            expect([401, 409]).toContain(response.status);
+        }
         expect(await prisma.organization.count({ where: { name } })).toBe(1);
     });
 });
@@ -141,13 +168,18 @@ describe('invitations', () => {
         const ttl = await redis.ttl(key);
         const stored: unknown = JSON.parse((await redis.get(key)) ?? 'null');
         const accepted = await api('post', '/invitations/accept', invitee).send({ token });
-        const replay = await api('post', '/invitations/accept', invitee).send({ token });
+        const replay = await accept(await withFreshToken(invitee), token);
 
         expect(invited.status).toBe(201);
         expect(invited.body.data).toMatchObject({ email: invitee.email, role: 'GATE_CLERK' });
         expect(ttl).toBeGreaterThan(604_000);
         expect(ttl).toBeLessThanOrEqual(604_800);
-        expect(stored).toEqual({ organizationId: orgId, email: invitee.email, role: 'GATE_CLERK' });
+        expect(stored).toEqual({
+            organizationId: orgId,
+            email: invitee.email,
+            role: 'GATE_CLERK',
+            inviterUserId: admin.id,
+        });
         expect(accepted.status).toBe(200);
         expect(accepted.body.data).toMatchObject({
             role: 'GATE_CLERK',
@@ -161,12 +193,13 @@ describe('invitations', () => {
         const operatorAdmin = await createAccount(await createOrg('OPERATOR'), 'OPERATOR_ADMIN');
         const dispatcher = await createAccount(await createOrg('CARRIER'), 'CARRIER_DISPATCHER');
 
-        const invite = (from: Account, role: UserRole) => {
-            return api('post', '/invitations', from).send({ email: uniqueEmail(), role });
-        };
-        const dispatcherAtOperator = await invite(operatorAdmin, 'CARRIER_DISPATCHER');
-        const clerkAtCarrier = await invite(dispatcher, 'GATE_CLERK');
-        const dispatcherAtCarrier = await invite(dispatcher, 'CARRIER_DISPATCHER');
+        const dispatcherAtOperator = await invite(
+            operatorAdmin,
+            uniqueEmail(),
+            'CARRIER_DISPATCHER',
+        );
+        const clerkAtCarrier = await invite(dispatcher, uniqueEmail(), 'GATE_CLERK');
+        const dispatcherAtCarrier = await invite(dispatcher, uniqueEmail(), 'CARRIER_DISPATCHER');
 
         expect(dispatcherAtOperator.status).toBe(400);
         expect(dispatcherAtOperator.body.error.details.issues[0].path).toBe('role');
@@ -195,6 +228,75 @@ describe('invitations', () => {
         expect(stillUsable).toBe(1);
         expect(expired.status).toBe(400);
         expect(expired.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    it('works only with the newest invitation sent to an address', async () => {
+        const orgId = await createOrg('OPERATOR');
+        const admin = await createAccount(orgId, 'OPERATOR_ADMIN');
+        const invitee = await createAccount(null, null);
+
+        await invite(admin, invitee.email);
+        const olderToken = latestInviteTokenFor(invitee.email);
+        await invite(admin, invitee.email);
+        const newerToken = latestInviteTokenFor(invitee.email);
+
+        const superseded = await accept(invitee, olderToken);
+        const accepted = await accept(invitee, newerToken);
+
+        expect(superseded.status).toBe(400);
+        expect(superseded.body.error.details.issues[0].code).toBe('invalid_token');
+        expect(accepted.status).toBe(200);
+        expect(await redis.exists(latestInvitationKey(orgId, invitee.email))).toBe(0);
+    });
+
+    it('never lets a removed member rejoin with a leftover invitation', async () => {
+        const orgId = await createOrg('OPERATOR');
+        const admin = await createAccount(orgId, 'OPERATOR_ADMIN');
+        const invitee = await createAccount(null, null);
+
+        await invite(admin, invitee.email);
+        const usedToken = latestInviteTokenFor(invitee.email);
+        await accept(invitee, usedToken);
+        // Sent while the clerk is already a member, so nothing has consumed it.
+        await invite(admin, invitee.email);
+        const leftoverToken = latestInviteTokenFor(invitee.email);
+        const removal = await api('delete', `/team/${invitee.id}`, admin);
+
+        const rejoin = await accept(invitee, leftoverToken);
+        const row = await prisma.user.findUniqueOrThrow({ where: { id: invitee.id } });
+
+        expect(removal.status).toBe(204);
+        expect(rejoin.status).toBe(400);
+        expect(row).toMatchObject({ organizationId: null, role: null });
+    });
+
+    it('refuses an invitation whose sender is no longer an admin of the organization', async () => {
+        const orgId = await createOrg('OPERATOR');
+        const owner = await createAccount(orgId, 'OPERATOR_ADMIN');
+        const formerAdmin = await createAccount(orgId, 'OPERATOR_ADMIN');
+        const secondAddress = await createAccount(null, null);
+
+        await invite(formerAdmin, secondAddress.email, 'OPERATOR_ADMIN');
+        const token = latestInviteTokenFor(secondAddress.email);
+        await api('delete', `/team/${formerAdmin.id}`, owner);
+
+        const accepted = await accept(secondAddress, token);
+        const row = await prisma.user.findUniqueOrThrow({ where: { id: secondAddress.id } });
+
+        expect(accepted.status).toBe(400);
+        expect(row.organizationId).toBeNull();
+    });
+
+    it('refuses an invitation stored before senders were recorded, without a 500', async () => {
+        const orgId = await createOrg('OPERATOR');
+        const invitee = await createAccount(null, null);
+        const token = newOpaqueToken();
+        const legacy = { organizationId: orgId, email: invitee.email, role: 'GATE_CLERK' };
+        await redis.set(`invite:${sha256Hex(token)}`, JSON.stringify(legacy), 'EX', 60);
+
+        const response = await accept(invitee, token);
+
+        expect(response.status).toBe(400);
     });
 });
 
@@ -264,8 +366,12 @@ describe('team management', () => {
         const refresh = await request(app)
             .post('/api/v1/auth/refresh')
             .set('Cookie', `rt=${laptopSession}`);
+        // The access token itself is valid for another 15 minutes; membership is not.
+        const oldToken = await api('get', '/facilities', clerk);
 
         expect(removal.status).toBe(204);
+        expect(oldToken.status).toBe(401);
+        expect(oldToken.body.error.code).toBe('UNAUTHENTICATED');
         expect(detached).toMatchObject({ email: clerk.email, organizationId: null, role: null });
         expect(liveSessions).toBe(0);
         expect(refresh.status).toBe(401);
@@ -282,9 +388,12 @@ describe('team management', () => {
             api('delete', `/team/${first.id}`, second),
         ]);
         const remaining = await prisma.user.count({ where: { organizationId: orgId } });
+        const [winner, loser] = [firstRemovesSecond.status, secondRemovesFirst.status].sort();
 
         expect(selfRemoval.status).toBe(409);
-        expect([firstRemovesSecond.status, secondRemovesFirst.status].sort()).toEqual([204, 403]);
+        expect(winner).toBe(204);
+        // 403 from the re-check under the lock, or 401 if the removal committed before sign-in.
+        expect([401, 403]).toContain(loser);
         expect(remaining).toBe(1);
     });
 });

@@ -9,6 +9,7 @@ import { sendMail } from '../../infra/mail/mailer.js';
 import { redis } from '../../infra/redis/redis-client.js';
 import { AppError, resourceNotFound } from '../../shared/app-error.js';
 import { newId } from '../../shared/ids.js';
+import { createLogger } from '../../shared/logger.js';
 import { getEntitlements, invalidateEntitlements } from '../billing/entitlements.service.js';
 import { getCurrentUser } from './auth.service.js';
 import type {
@@ -28,6 +29,7 @@ import { newOpaqueToken, sha256Hex, type AccessClaims } from './token.service.js
 
 interface MemberRow {
     id: string;
+    email: string;
     role: UserRole | null;
 }
 
@@ -45,9 +47,19 @@ const storedInvitationSchema = z.object({
     organizationId: z.uuid(),
     email: z.string(),
     role: z.enum(UserRole),
+    inviterUserId: z.uuid(),
 });
 
 type StoredInvitation = z.infer<typeof storedInvitationSchema>;
+
+const logger = createLogger('organizations');
+
+const invitationKey = (token: string): string => `invite:${sha256Hex(token)}`;
+
+/** Points at the one invitation that still works for an address in an organization. */
+export const latestInvitationKey = (orgId: string, email: string): string => {
+    return `invite_latest:${orgId}:${sha256Hex(email.toLowerCase())}`;
+};
 
 const roleNotAllowed = (): AppError => {
     return new AppError('FORBIDDEN', 'Your role does not allow this action', 403);
@@ -179,13 +191,21 @@ export const createInvitation = async (
 
     // Only the SHA-256 of the token is stored, so a Redis dump never yields a working invitation.
     const token = newOpaqueToken();
-    const key = `invite:${sha256Hex(token)}`;
+    const key = invitationKey(token);
+    const latestKey = latestInvitationKey(organization.id, input.email);
     const stored: StoredInvitation = {
         organizationId: organization.id,
         email: input.email,
         role: input.role,
+        inviterUserId: inviter.id,
     };
-    await redis.set(key, JSON.stringify(stored), 'EX', INVITE_TTL_SECONDS);
+
+    // Moving the pointer retires every earlier invitation to this address in the same step.
+    await redis
+        .multi()
+        .set(key, JSON.stringify(stored), 'EX', INVITE_TTL_SECONDS)
+        .set(latestKey, key, 'EX', INVITE_TTL_SECONDS)
+        .exec();
 
     await sendMail({
         template: 'invitation',
@@ -209,18 +229,46 @@ const peekInvitation = async (key: string): Promise<StoredInvitation> => {
         throw invalidInvitation();
     }
 
-    return storedInvitationSchema.parse(JSON.parse(stored));
+    // Invitations written before the inviter was recorded cannot be checked, so they are refused.
+    const invitation = storedInvitationSchema.safeParse(JSON.parse(stored));
+
+    if (!invitation.success) {
+        throw invalidInvitation();
+    }
+
+    return invitation.data;
+};
+
+/** Run under the organization row lock, so a removal cannot slip in before the join commits. */
+const assertInviterIsAdmin = async (tx: Tx, invitation: StoredInvitation): Promise<void> => {
+    const inviter = await tx.user.findUnique({
+        where: { id: invitation.inviterUserId },
+        select: { organizationId: true, role: true },
+    });
+
+    if (inviter?.organizationId !== invitation.organizationId || !isAdminRole(inviter.role)) {
+        throw invalidInvitation();
+    }
+};
+
+/** Best effort after a commit: the user has joined or left, and the pointer expires by itself. */
+const retireInvitation = async (orgId: string, email: string): Promise<void> => {
+    try {
+        await redis.del(latestInvitationKey(orgId, email));
+    } catch (error) {
+        logger.error({ err: error, orgId }, 'Invitation pointer not removed');
+    }
 };
 
 /**
- * Joins the inviting organization. Every check runs before the invitation is consumed, so opening
- * the link while signed in to the wrong account does not burn it.
+ * Joins the inviting organization. The checks on the caller run before the invitation is consumed,
+ * so opening the link while signed in to the wrong account does not burn it.
  */
 export const acceptInvitation = async (
     auth: AccessClaims,
     input: AcceptInvitationBody,
 ): Promise<CurrentUser> => {
-    const key = `invite:${sha256Hex(input.token)}`;
+    const key = invitationKey(input.token);
     const invitation = await peekInvitation(key);
     const user = await getCurrentUser(auth.userId);
 
@@ -232,6 +280,15 @@ export const acceptInvitation = async (
 
     if (user.organization !== null || user.role !== null) {
         throw alreadyInOrganization();
+    }
+
+    // Only the newest invitation works; a removal deletes the pointer and leaves none.
+    const latest = await redis.get(
+        latestInvitationKey(invitation.organizationId, invitation.email),
+    );
+
+    if (latest !== key) {
+        throw invalidInvitation();
     }
 
     const status = await readOrgStatus(invitation.organizationId);
@@ -251,9 +308,12 @@ export const acceptInvitation = async (
         throw invalidInvitation();
     }
 
-    await withTx(async (tx) => {
+    await withTx(async (tx, lock) => {
+        await lock('organizations', [invitation.organizationId]);
+        await assertInviterIsAdmin(tx, invitation);
         await joinOrganization(tx, auth.userId, invitation.organizationId, invitation.role);
     });
+    await retireInvitation(invitation.organizationId, invitation.email);
 
     return getCurrentUser(auth.userId);
 };
@@ -296,7 +356,8 @@ export const listTeam = async (auth: AccessClaims): Promise<Team> => {
 
 /**
  * Detaches a member: organization and role go back to null (onboarding), the user row and every
- * appointment event that names it stay, and all of the member's sessions are revoked.
+ * appointment event that names it stay, all of the member's sessions are revoked, and a leftover
+ * invitation can no longer bring the member back.
  */
 export const removeTeamMember = async (auth: AccessClaims, memberId: string): Promise<void> => {
     const orgId = organizationOf(auth);
@@ -305,14 +366,14 @@ export const removeTeamMember = async (auth: AccessClaims, memberId: string): Pr
         throw new AppError('INVALID_STATE', 'You cannot remove yourself; ask another admin', 409);
     }
 
-    await withTx(async (tx, lock) => {
+    const memberEmail = await withTx(async (tx, lock) => {
         // The organization row serializes membership changes, so two admins removing each other
         // at the same moment run one after the other instead of both succeeding.
         await lock('organizations', [orgId]);
 
         const rows: MemberRow[] = await tx.user.findMany({
             where: { id: { in: [auth.userId, memberId] }, organizationId: orgId },
-            select: { id: true, role: true },
+            select: { id: true, email: true, role: true },
         });
         const caller = rows.find((row) => row.id === auth.userId);
         const member = rows.find((row) => row.id === memberId);
@@ -335,7 +396,11 @@ export const removeTeamMember = async (auth: AccessClaims, memberId: string): Pr
             UPDATE refresh_tokens SET revoked_at = now()
             WHERE user_id = ${memberId}::uuid AND revoked_at IS NULL
         `;
+
+        return member.email;
     });
+
+    await retireInvitation(orgId, memberEmail);
 };
 
 const toAdminOrganization = (row: OrganizationRow): AdminOrganization => {

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import { validate } from '../../http/validate.js';
-import { rateLimitByIp } from '../../infra/redis/rate-limit.middleware.js';
+import { rateLimitByIp, rateLimitSessionByIp } from '../../infra/redis/rate-limit.middleware.js';
 import { rateLimitCaller } from '../billing/entitlements.middleware.js';
 import * as authController from './auth.controller.js';
 import { requireAuth } from './auth.middleware.js';
@@ -15,7 +15,8 @@ import {
 
 /**
  * Mounted under /api/v1. Refresh and logout read only the `rt` cookie, so they take no body.
- * Every route a caller reaches before signing in is limited per client IP (20 per minute).
+ * Every route a caller reaches before signing in is limited per client IP: 20 a
+ * minute, and a separate 120 a minute for refresh and logout.
  */
 export const createAuthRouter = (): Router => {
     const router = Router();
@@ -38,8 +39,8 @@ export const createAuthRouter = (): Router => {
         validate({ body: loginBodySchema }),
         authController.login,
     );
-    router.post('/auth/refresh', rateLimitByIp, authController.refresh);
-    router.post('/auth/logout', rateLimitByIp, authController.logout);
+    router.post('/auth/refresh', rateLimitSessionByIp, authController.refresh);
+    router.post('/auth/logout', rateLimitSessionByIp, authController.logout);
 
     router.get(
         '/auth/oauth/:provider/start',

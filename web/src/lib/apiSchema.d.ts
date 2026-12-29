@@ -121,7 +121,7 @@ export interface paths {
         };
         /**
          * Provider callback: link a verified email, set the cookie, return to the app
-         * @description No tokens in the URL; the app calls /auth/refresh after landing. 400 = missing or mismatched state, or consent refused; 401 = the provider rejected the code or the ID token failed verification; 403 = unverified email (`details.reason: EMAIL_NOT_VERIFIED`) or suspended organization; 409 = a different account from this provider is already linked.
+         * @description No tokens in the URL; the app calls /auth/refresh after landing. Refusing consent returns to the sign-in page. 400 = missing or mismatched state; 401 = the provider rejected the code or the ID token failed verification; 403 = unverified email (`details.reason: EMAIL_NOT_VERIFIED`) or suspended organization; 409 = a different account from this provider is already linked.
          */
         get: operations['completeOAuth'];
         put?: never;
@@ -2449,7 +2449,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect to the app */
+            /** @description Redirect to the app, or to its sign-in page after a refusal */
             302: {
                 headers: {
                     /** @description Next hop of the OAuth flow */

@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
-import { clientIp } from '../../src/http/client-ip.js';
+import { clientIp, rateLimitAddress } from '../../src/http/client-ip.js';
 
 const SECRET = 'edge-secret-edge-secret-edge-secret';
 const VISITOR = '203.0.113.7';
@@ -72,5 +72,40 @@ describe('clientIp', () => {
 
             expect(response.body.ip).toBe(VISITOR);
         }
+    });
+});
+
+describe('rateLimitAddress', () => {
+    it('gives every address of one IPv6 /64 the same key, however it is written', () => {
+        const sameNetwork = [
+            '2001:db8:12:34::1',
+            '2001:DB8:12:34:ffff:ffff:ffff:ffff',
+            '2001:0db8:0012:0034:0000:0000:0000:0001',
+            '2001:db8:12:34:a:b:192.0.2.1',
+        ];
+
+        for (const address of sameNetwork) {
+            expect(rateLimitAddress(address)).toBe('2001:db8:12:34::/64');
+        }
+
+        expect(rateLimitAddress('2001:db8:12:35::1')).toBe('2001:db8:12:35::/64');
+    });
+
+    it('expands :: wherever it stands and drops a zone id', () => {
+        expect(rateLimitAddress('::1')).toBe('0:0:0:0::/64');
+        expect(rateLimitAddress('2001:db8::')).toBe('2001:db8:0:0::/64');
+        expect(rateLimitAddress('2001::5:6:7:8:9')).toBe('2001:0:0:5::/64');
+        expect(rateLimitAddress('fe80::1%en0')).toBe('fe80:0:0:0::/64');
+    });
+
+    it('counts an IPv4-mapped address as the IPv4 address it carries', () => {
+        expect(rateLimitAddress('::ffff:1.2.3.4')).toBe('1.2.3.4');
+        expect(rateLimitAddress('::ffff:102:304')).toBe('1.2.3.4');
+        expect(rateLimitAddress('0:0:0:0:0:ffff:cb00:7107')).toBe('203.0.113.7');
+    });
+
+    it('leaves IPv4 addresses and unknown clients as they are', () => {
+        expect(rateLimitAddress(VISITOR)).toBe(VISITOR);
+        expect(rateLimitAddress('unknown')).toBe('unknown');
     });
 });

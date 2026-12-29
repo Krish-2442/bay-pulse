@@ -192,7 +192,6 @@ export const webhookAckSchema = z
 
 export type PaymentParams = z.infer<typeof paymentParamsSchema>;
 export type PaymentCheckoutBody = z.infer<typeof paymentCheckoutBodySchema>;
-export type SubscriptionCheckoutBody = z.infer<typeof subscriptionCheckoutBodySchema>;
 export type Checkout = z.infer<typeof checkoutSchema>;
 export type Payment = z.infer<typeof paymentSchema>;
 export type PaymentPage = z.infer<typeof paymentPageSchema>;
@@ -200,4 +199,3 @@ export type Subscription = z.infer<typeof subscriptionSchema>;
 export type WebhookEndpointSummary = z.infer<typeof webhookEndpointSummarySchema>;
 export type WebhookEndpointBody = z.infer<typeof webhookEndpointBodySchema>;
 export type WebhookEndpointSecret = z.infer<typeof webhookEndpointSecretSchema>;
-export type RazorpayWebhookEvent = z.infer<typeof razorpayWebhookEventSchema>;

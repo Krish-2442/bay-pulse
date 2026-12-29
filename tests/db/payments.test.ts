@@ -121,6 +121,26 @@ describe('payment checkout', () => {
         expect(timer?.opts.delay).toBe(30 * 60_000);
     });
 
+    it('gives six simultaneous checkouts with different keys the same single order', async () => {
+        const yard = await createBookingYard();
+        await seedCharge(yard, 64_000);
+
+        const responses = await Promise.all(
+            Array.from({ length: 6 }, () => postCheckout(app, yard.dispatcher, yard.operatorId)),
+        );
+        const statuses = responses.map((response) => response.status).sort();
+        const orderIds = new Set(responses.map((response) => response.body.data.orderId as string));
+        const payments = await prisma.payment.findMany({
+            where: { appointment: { carrierOrgId: yard.carrierId } },
+        });
+
+        expect(statuses).toEqual([200, 200, 200, 200, 200, 201]);
+        expect(orderIds.size).toBe(1);
+        expect(payments).toHaveLength(1);
+        expect(payments[0]).toMatchObject({ status: 'CREATED', amountPaise: 64_000 });
+        expect(orderIds.has(payments[0]?.gatewayOrderId ?? '')).toBe(true);
+    });
+
     it('starts a new order after the balance grows and expires the stale one', async () => {
         const { yard, checkout } = await yardWithCheckout(10_000);
         await seedCharge(yard, 5_000, 'PO-LATER');

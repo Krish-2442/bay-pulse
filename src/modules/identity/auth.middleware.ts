@@ -1,12 +1,21 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 import { OrgStatus, UserRole } from '../../generated/prisma/enums.js';
+import { prisma } from '../../infra/db/prisma-client.js';
 import { AppError } from '../../shared/app-error.js';
 import { getEntitlements, type Entitlements } from '../billing/entitlements.service.js';
 import { verifyAccessToken, type AccessClaims } from './token.service.js';
 
 /** Whether a service call only reads tenant data or changes it. */
 export type AccessMode = 'read' | 'write';
+
+/** What a user belongs to right now, as opposed to when their token was signed. */
+export interface Membership {
+    organizationId: string | null;
+    role: UserRole | null;
+}
+
+export type MembershipLookup = (userId: string) => Promise<Membership | null>;
 
 const BEARER_PATTERN = /^Bearer\s+(\S+)$/i;
 
@@ -43,10 +52,34 @@ export const getCallerOrgId = (res: Response): string => {
     return orgId;
 };
 
-export const requireAuth = async (
+const findMembership: MembershipLookup = (userId) => {
+    return prisma.user.findUnique({
+        where: { id: userId },
+        select: { organizationId: true, role: true },
+    });
+};
+
+const assertCurrentMembership = async (
+    claims: AccessClaims,
+    lookup: MembershipLookup,
+): Promise<void> => {
+    const membership = await lookup(claims.userId);
+
+    // 401 rather than 403: the client then refreshes, and a member who only changed organization
+    // or role gets a correct token without signing in again.
+    if (
+        membership === null ||
+        membership.organizationId !== claims.orgId ||
+        membership.role !== claims.role
+    ) {
+        throw new AppError('UNAUTHENTICATED', 'Your access has changed; sign in again', 401);
+    }
+};
+
+const authenticate = async (
     req: Request,
     res: Response,
-    next: NextFunction,
+    lookup: MembershipLookup,
 ): Promise<void> => {
     const token = BEARER_PATTERN.exec(req.headers.authorization ?? '')?.[1];
 
@@ -55,6 +88,9 @@ export const requireAuth = async (
     }
 
     const claims = await verifyAccessToken(token);
+
+    // A token outlives a removal by up to 15 minutes; one primary-key read ends access at once.
+    await assertCurrentMembership(claims, lookup);
 
     // Suspension applies on the very next request instead of when the 15-minute token expires.
     if (claims.orgId !== null) {
@@ -73,8 +109,16 @@ export const requireAuth = async (
     }
 
     res.locals.auth = claims;
-    next();
 };
+
+export const createRequireAuth = (lookup: MembershipLookup): RequestHandler => {
+    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+        await authenticate(req, res, lookup);
+        next();
+    };
+};
+
+export const requireAuth: RequestHandler = createRequireAuth(findMembership);
 
 export const requireRole = (...allowedRoles: UserRole[]) => {
     return (_req: Request, res: Response, next: NextFunction): void => {
