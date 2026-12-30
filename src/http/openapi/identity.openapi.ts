@@ -177,14 +177,18 @@ const oauthPaths: ZodOpenApiPathsObject = {
             security: publicAccess,
             summary: 'Provider callback: link a verified email, set the cookie, return to the app',
             description:
-                'No tokens in the URL; the app calls /auth/refresh after landing. 400 = missing ' +
-                'or mismatched state, or consent refused; 401 = the provider rejected the code ' +
-                'or the ID token failed verification; 403 = unverified email ' +
+                'No tokens in the URL; the app calls /auth/refresh after landing. Refusing consent ' +
+                'returns to the sign-in page. 400 = missing or mismatched state; 401 = the ' +
+                'provider rejected the code or the ID token failed verification; 403 = ' +
+                'unverified email ' +
                 '(`details.reason: EMAIL_NOT_VERIFIED`) or suspended organization; 409 = a ' +
                 'different account from this provider is already linked.',
             requestParams: { path: oauthProviderParamsSchema, query: oauthCallbackQuerySchema },
             responses: {
-                '302': { description: 'Redirect to the app', headers: redirectHeaders },
+                '302': {
+                    description: 'Redirect to the app, or to its sign-in page after a refusal',
+                    headers: redirectHeaders,
+                },
                 '400': errorResponses.validationFailed,
                 '401': errorResponses.unauthenticated,
                 '403': errorResponses.forbidden,

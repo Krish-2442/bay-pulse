@@ -324,6 +324,26 @@ describe('reschedule and cancel', () => {
     });
 });
 
+describe('cancel after the grace period', () => {
+    it('refuses a carrier, who would swap the no-show fee for the smaller cancel fee', async () => {
+        const yard = await createBookingYard();
+        const twentyMinutesAgo = new Date(Date.now() - 20 * 60_000).toISOString();
+        const appointmentId = await seedAppointment(yard, dryDoor(yard, 0), twentyMinutesAgo);
+
+        const response = await postCancel(app, yard.dispatcher, appointmentId);
+        const row = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
+
+        expect(response.status).toBe(409);
+        expect(response.body.error.code).toBe('INVALID_STATE');
+        expect(response.body.error.details).toEqual({
+            status: 'CONFIRMED',
+            reason: 'GRACE_PERIOD_ENDED',
+        });
+        expect(row.status).toBe('CONFIRMED');
+        expect(await ledgerLinesOf(appointmentId)).toEqual([]);
+    });
+});
+
 describe('walk-ins', () => {
     it('books and checks in at the current slot, and refuses a run past closing', async () => {
         const zone = zoneWhereLocalHourIs(12);

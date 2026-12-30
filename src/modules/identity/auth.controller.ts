@@ -18,6 +18,8 @@ import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_OPTIONS } from './token.service.js'
 type OAuthStartInput = ValidatedInput<unknown, unknown, OAuthProviderParams>;
 type OAuthCallbackInput = ValidatedInput<unknown, OAuthCallbackQuery, OAuthProviderParams>;
 
+const loginPageUrl = (): string => new URL('/login', env.APP_ORIGIN).toString();
+
 const readCookie = (req: Request, name: string): string | undefined => {
     const value: unknown = req.cookies[name];
     return typeof value === 'string' ? value : undefined;
@@ -95,11 +97,21 @@ export const completeOAuth = async (req: Request, res: Response): Promise<void> 
     res.clearCookie(oauthService.OAUTH_FLOW_COOKIE, cookieOptions);
     res.set('Cache-Control', 'no-store');
 
-    const refreshToken = await oauthService.completeOAuth(params.provider, query, flowCookie);
+    try {
+        const refreshToken = await oauthService.completeOAuth(params.provider, query, flowCookie);
 
-    res.cookie(REFRESH_COOKIE_NAME, refreshToken, REFRESH_COOKIE_OPTIONS);
-    // No token ever rides in a URL; the app lands and calls /auth/refresh for its access token.
-    res.redirect(302, env.APP_ORIGIN);
+        res.cookie(REFRESH_COOKIE_NAME, refreshToken, REFRESH_COOKIE_OPTIONS);
+        // No token ever rides in a URL; the app lands and calls /auth/refresh for its access token.
+        res.redirect(302, env.APP_ORIGIN);
+    } catch (error) {
+        // Pressing Cancel at the provider is a normal choice, so it must not end on raw JSON.
+        if (error instanceof AppError && query.error !== undefined) {
+            res.redirect(302, loginPageUrl());
+            return;
+        }
+
+        throw error;
+    }
 };
 
 export const getMe = async (_req: Request, res: Response): Promise<void> => {

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { env } from '../../config/env.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { createLogger } from '../../shared/logger.js';
 import { isRetryableTransactionError, readDatabaseError } from '../../shared/pg-errors.js';
@@ -25,7 +26,8 @@ const MAX_RETRIES = 3;
 
 const TRANSACTION_OPTIONS = {
     isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-    maxWait: 2_000,
+    // maxWait also covers opening the connection, which a sleeping serverless database delays.
+    maxWait: env.DATABASE_CONNECT_TIMEOUT_MS,
     timeout: 5_000,
 };
 

@@ -44,12 +44,16 @@ interface OpenStream {
     channel: string;
     listener: MessageListener;
     keepAlive: NodeJS.Timeout | null;
+    maxAge: NodeJS.Timeout | null;
     started: boolean;
     closed: boolean;
 }
 
 export const KEEP_ALIVE_MS = 25_000;
 export const RECONNECT_DELAY_MS = 3_000;
+// Access is checked only when a ticket is issued. Ending the stream after one access-token
+// lifetime makes the browser ask for a new ticket, which a removed member no longer gets.
+export const MAX_STREAM_AGE_MS = 15 * 60_000;
 
 // A client that stopped reading would grow the socket buffer without limit; past this it is
 // disconnected and comes back with a fresh snapshot.
@@ -219,17 +223,21 @@ export const expectedChannel = (route: StreamRoute, claims: TicketClaims): strin
 };
 
 const writeFrame = (stream: OpenStream, frame: string): void => {
-    if (!stream.started || stream.closed) {
+    const { res } = stream;
+
+    // Writing after end() raises an uncaught error, and an ended stream can wait on a slow client.
+    if (!stream.started || stream.closed || res.writableEnded || res.destroyed) {
         return;
     }
 
-    if (stream.res.writableLength > MAX_BUFFERED_BYTES) {
+    if (res.writableLength > MAX_BUFFERED_BYTES) {
         logger.warn({ channel: stream.channel }, 'Slow stream client disconnected');
-        endStream(stream);
+        // end() would wait for a client that is not reading, and keep its socket open.
+        res.destroy();
         return;
     }
 
-    stream.res.write(frame);
+    res.write(frame);
 };
 
 const readEventType = (message: string): string | null => {
@@ -282,6 +290,10 @@ const closeStream = (stream: OpenStream): void => {
         clearInterval(stream.keepAlive);
     }
 
+    if (stream.maxAge !== null) {
+        clearTimeout(stream.maxAge);
+    }
+
     unsubscribeChannel(stream.channel, stream.listener).catch((error: unknown) => {
         // The subscriber connection is down, and its subscriptions went with it.
         logger.debug({ err: error, channel: stream.channel }, 'Unsubscribe skipped');
@@ -289,11 +301,17 @@ const closeStream = (stream: OpenStream): void => {
 };
 
 const startEventStream = async (res: Response, channel: string): Promise<void> => {
+    // The client left while its ticket was redeemed: 'close' has fired and will not fire again.
+    if (res.destroyed) {
+        return;
+    }
+
     const stream: OpenStream = {
         res,
         channel,
         listener: (message: string) => forwardMessage(stream, message),
         keepAlive: null,
+        maxAge: null,
         started: false,
         closed: false,
     };
@@ -325,6 +343,7 @@ const startEventStream = async (res: Response, channel: string): Promise<void> =
     // Subscribed before this first frame: the client loads its snapshot now and misses nothing.
     writeFrame(stream, formatSseEvent('ready', JSON.stringify({ type: 'ready', channel })));
     stream.keepAlive = setInterval(() => writeFrame(stream, SSE_KEEP_ALIVE), KEEP_ALIVE_MS);
+    stream.maxAge = setTimeout(() => endStream(stream), MAX_STREAM_AGE_MS);
 };
 
 /**

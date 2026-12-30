@@ -1,3 +1,5 @@
+import { inflateSync } from 'node:zlib';
+
 import type { GatePassInput } from '../../src/modules/documents/gate-pass.pdf.js';
 import type { ChargeKind } from '../../src/modules/documents/pdf-text.js';
 import type { ReceiptInput } from '../../src/modules/documents/receipt.pdf.js';
@@ -111,4 +113,23 @@ export const statementSample = (lineCount: number): StatementInput => {
         closingBalancePaise: closing,
         lines,
     };
+};
+
+/** Every string drawn on the pages: pdfkit writes text as hex inside Flate-compressed streams. */
+export const drawnText = (pdf: Buffer): string => {
+    const raw = pdf.toString('latin1');
+    let text = '';
+
+    for (const match of raw.matchAll(/stream\n([\s\S]*?)\nendstream/g)) {
+        const compressed = Buffer.from(match[1] ?? '', 'latin1');
+        const content = inflateSync(compressed).toString('latin1');
+
+        for (const line of content.matchAll(/\[(.*?)\] TJ/g)) {
+            const parts = [...(line[1] ?? '').matchAll(/<([0-9a-f]+)>/g)];
+            const hex = parts.map((part) => part[1] ?? '').join('');
+            text += `${Buffer.from(hex, 'hex').toString('latin1')}\n`;
+        }
+    }
+
+    return text;
 };

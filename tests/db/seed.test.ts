@@ -10,6 +10,7 @@ import {
     type SeedPlan,
     type SeedResult,
 } from '../../prisma/seed.js';
+import { topUpDemoData } from '../../src/demo-top-up.js';
 import { prisma } from '../../src/infra/db/prisma-client.js';
 
 const ANCHOR_DATE = '2026-06-15';
@@ -228,5 +229,23 @@ describe('reference seed (Bhiwandi DC-1)', () => {
         expect(hashes.size).toBe(1);
         expect(verifyArgon2id(DEMO_PASSWORD, [...hashes][0] ?? '')).toBe(true);
         expect(verifyArgon2id('wrong-password', [...hashes][0] ?? '')).toBe(false);
+    });
+
+    // Last in this file: it changes the seeded rows the checks above read.
+    it('is kept usable by the demo top-up long after its last seeded day', async () => {
+        const result = await topUpDemoData({ demoMode: true, bookingCode: SEED_BOOKING_CODE });
+        const upcoming = await prisma.appointment.findMany({
+            where: {
+                dockDoor: { facility: { bookingCode: SEED_BOOKING_CODE } },
+                startsAt: { gt: new Date() },
+            },
+            select: { dockDoor: { select: { doorType: true } } },
+        });
+        const doorTypes = new Set(upcoming.map((booking) => booking.dockDoor.doorType));
+
+        expect(result?.completed).toBeGreaterThan(50);
+        expect(result?.booked).toBe(upcoming.length);
+        expect(result?.proExtended).toBe(true);
+        expect(doorTypes).toEqual(new Set(['DRY', 'REEFER']));
     });
 });

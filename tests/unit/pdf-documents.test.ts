@@ -13,6 +13,7 @@ import {
     APPOINTMENT_ID,
     GATE_PASS_SAMPLE,
     RECEIPT_SAMPLE,
+    drawnText,
     statementSample,
 } from '../helpers/pdf-fixtures.js';
 
@@ -174,6 +175,18 @@ describe('renderStatement', () => {
         expect(asLatin1(pdf)).toContain(
             '(Statement 2026-11 Sahyadri Warehousing - Deccan Freight Lines)',
         );
+    });
+
+    it('prints a full Razorpay payment id without cutting it off', async () => {
+        const paymentId = 'pay_MW9wMwQ7mKxW4z';
+        const sample = statementSample(6);
+        const lines = sample.lines.map((line) => {
+            return line.kind === 'PAYMENT' ? { ...line, reference: paymentId } : line;
+        });
+
+        const text = drawnText(await renderStatement({ ...sample, lines }));
+
+        expect(text).toContain(`${paymentId}\n`);
     });
 
     it('continues a long statement across several pages', async () => {

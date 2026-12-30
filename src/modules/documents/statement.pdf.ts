@@ -61,10 +61,11 @@ export interface StatementRow {
     balancePaise: number;
 }
 
+// Reference fits an 18-character Razorpay payment id; the widths add up to CONTENT_WIDTH.
 const LINE_COLUMNS: PdfColumn[] = [
     { header: 'Date', width: 74, align: 'left', mono: false },
-    { header: 'Reference', width: 86, align: 'left', mono: true },
-    { header: 'Description', width: 155, align: 'left', mono: false },
+    { header: 'Reference', width: 106, align: 'left', mono: true },
+    { header: 'Description', width: 135, align: 'left', mono: false },
     { header: 'Amount', width: 92, align: 'right', mono: false },
     { header: 'Balance', width: 92, align: 'right', mono: false },
 ];

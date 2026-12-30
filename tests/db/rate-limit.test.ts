@@ -49,9 +49,18 @@ const redisNowMs = async (): Promise<number> => {
     return Number(seconds) * 1000 + Math.floor(Number(micros) / 1000);
 };
 
-// No cookie: refresh answers 401 at once, so these calls measure only the limiter in front.
+// An empty body: login answers 400 at once, so these calls measure only the limiter in front.
+const loginFrom = (ip: string) => {
+    return request(app).post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({});
+};
+
+// No cookie: refresh answers 401 at once, and logout 204.
 const refreshFrom = (ip: string) => {
     return request(app).post('/api/v1/auth/refresh').set('X-Forwarded-For', ip);
+};
+
+const logoutFrom = (ip: string) => {
+    return request(app).post('/api/v1/auth/logout').set('X-Forwarded-For', ip);
 };
 
 describe('slidingWindowLimit Lua script', () => {
@@ -126,13 +135,13 @@ describe('slidingWindowLimit Lua script', () => {
 });
 
 describe('rate limits on HTTP routes', () => {
-    it('lets 20 auth requests per minute through from one IP; the rest get 429', async () => {
+    it('lets 20 sign-in requests per minute through from one IP; the rest get 429', async () => {
         const ip = '203.0.113.10';
 
-        const burst = await Promise.all(Array.from({ length: 25 }, () => refreshFrom(ip)));
-        const passed = burst.filter((response) => response.status === 401);
+        const burst = await Promise.all(Array.from({ length: 25 }, () => loginFrom(ip)));
+        const passed = burst.filter((response) => response.status === 400);
         const limited = burst.filter((response) => response.status === 429);
-        const otherClient = await refreshFrom('203.0.113.11');
+        const otherClient = await loginFrom('203.0.113.11');
         const remaining = passed.map((response) => {
             return Number(response.headers['ratelimit-remaining']);
         });
@@ -147,7 +156,44 @@ describe('rate limits on HTTP routes', () => {
             expect(Number(response.headers['retry-after'])).toBeLessThanOrEqual(60);
         }
         expect(await redis.zcard(`rl:ip:${ip}`)).toBe(20);
-        expect(otherClient.status).toBe(401);
+        expect(otherClient.status).toBe(400);
+    });
+
+    it('gives refresh and logout their own 120 a minute, apart from sign-in', async () => {
+        const ip = '203.0.113.13';
+
+        const attempts = await Promise.all(Array.from({ length: 20 }, () => loginFrom(ip)));
+        const loginBlocked = await loginFrom(ip);
+        const reloads = await Promise.all(Array.from({ length: 119 }, () => refreshFrom(ip)));
+        const signOut = await logoutFrom(ip);
+        const overBudget = await refreshFrom(ip);
+
+        expect(attempts.every((response) => response.status === 400)).toBe(true);
+        expect(loginBlocked.status).toBe(429);
+        expect(reloads.every((response) => response.status === 401)).toBe(true);
+        expect(signOut.status).toBe(204);
+        expect(overBudget.status).toBe(429);
+        expect(overBudget.headers['ratelimit-limit']).toBe('120');
+        expect(await redis.zcard(`rl:ip:${ip}`)).toBe(20);
+        expect(await redis.zcard(`rl:session:${ip}`)).toBe(120);
+    });
+
+    it('spends one budget for a whole IPv6 /64 and unwraps IPv4-mapped addresses', async () => {
+        const sameNetwork = Array.from({ length: 21 }, (_, index) => {
+            return loginFrom(`2001:db8:77:1::${(index + 1).toString(16)}`);
+        });
+
+        const burst = await Promise.all(sameNetwork);
+        const limited = burst.filter((response) => response.status === 429);
+        const otherNetwork = await loginFrom('2001:db8:77:2::1');
+        const mapped = await loginFrom('::ffff:203.0.113.14');
+        const plain = await loginFrom('203.0.113.14');
+
+        expect(limited).toHaveLength(1);
+        expect(await redis.zcard('rl:ip:2001:db8:77:1::/64')).toBe(20);
+        expect(otherNetwork.status).toBe(400);
+        expect(mapped.headers['ratelimit-remaining']).toBe('19');
+        expect(plain.headers['ratelimit-remaining']).toBe('18');
     });
 
     it('limits organization members by plan and org-less users per user', async () => {
@@ -156,7 +202,6 @@ describe('rate limits on HTTP routes', () => {
         const carrierOrg = await createOrganization('CARRIER');
         await grantPro(proOrg);
 
-        // The tokens name no real user, so /me answers 401, but only after the limiter has run.
         const limitFor = async (orgId: string | null, role: UserRole) => {
             const caller = await callerFor(orgId, role);
             const response = await request(app)
@@ -218,12 +263,12 @@ describe('rate limits on HTTP routes', () => {
     it('fails closed with 503 while Redis is down and recovers once it is back', async () => {
         const ip = '203.0.113.12';
 
-        const whileDown = await whileRedisDown(async () => await refreshFrom(ip));
-        const afterRecovery = await refreshFrom(ip);
+        const whileDown = await whileRedisDown(async () => await loginFrom(ip));
+        const afterRecovery = await loginFrom(ip);
 
         expect(whileDown.status).toBe(503);
         expect(whileDown.body.error.code).toBe('DEPENDENCY_UNAVAILABLE');
-        expect(afterRecovery.status).toBe(401);
+        expect(afterRecovery.status).toBe(400);
         expect(afterRecovery.headers['ratelimit-remaining']).toBe('19');
     });
 });
