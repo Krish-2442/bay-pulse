@@ -203,8 +203,9 @@ export const register = async (input: RegisterBody): Promise<void> => {
 };
 
 export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {
-    // GETDEL reads and deletes in one atomic step, so a link works at most once.
-    const stored = await redis.getdel(`verify:${sha256Hex(input.token)}`);
+    // A password typo must leave the link usable for the rest of its original lifetime.
+    const key = `verify:${sha256Hex(input.token)}`;
+    const stored = await redis.get(key);
 
     if (stored === null) {
         throw invalidVerificationLink();
@@ -213,21 +214,39 @@ export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {
     const verification = verificationSchema.parse(JSON.parse(stored));
     const user = await prisma.user.findUnique({
         where: { id: verification.userId },
-        select: { passwordHash: true },
+        select: { passwordHash: true, emailVerifiedAt: true },
     });
 
-    // Re-registering a pending account changes its hash, which retires every older link, so a
-    // stale link can never activate somebody else's newer password.
-    const storedHash = user?.passwordHash ?? null;
+    if (user === null) {
+        throw invalidVerificationLink();
+    }
 
+    if (user.emailVerifiedAt !== null) {
+        await redis.del(key);
+        throw invalidVerificationLink();
+    }
+
+    const storedHash = user.passwordHash;
     if (storedHash === null || sha256Hex(storedHash) !== verification.credential) {
         throw invalidVerificationLink();
     }
 
-    await prisma.$executeRaw`
+    if (!(await verifyPassword(input.password, storedHash))) {
+        throw new AppError('UNAUTHENTICATED', 'Incorrect password', 401);
+    }
+
+    // A second registration can replace the hash while Argon2 is running.
+    const updated = await prisma.$executeRaw`
         UPDATE users SET email_verified_at = now()
         WHERE id = ${verification.userId}::uuid AND email_verified_at IS NULL
+          AND password_hash = ${storedHash}
     `;
+
+    if (updated !== 1) {
+        throw invalidVerificationLink();
+    }
+
+    await redis.del(key);
 };
 
 export const login = async (input: LoginBody): Promise<IssuedSession> => {

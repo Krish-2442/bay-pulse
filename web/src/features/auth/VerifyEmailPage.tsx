@@ -1,102 +1,117 @@
-import { LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useState, type SubmitEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
+import { Button } from '../../components/Button';
 import { FormAlert } from '../../components/FormAlert';
+import { TextField } from '../../components/TextField';
 import { api, ApiError } from '../../lib/apiClient';
 import { AuthLayout, LINK_CLASSES } from './AuthLayout';
 import { useSession } from './sessionStore';
 
-type VerifyState =
-    | { status: 'verifying' }
-    | { status: 'verified' }
-    | { status: 'failed'; requestId: string | null };
-
-// Tokens are single-use: StrictMode runs effects twice in dev, so both runs must share one POST
-const verificationRequests = new Map<string, Promise<void>>();
-
-function verifyOnce(token: string): Promise<void> {
-    let pending = verificationRequests.get(token);
-
-    if (pending === undefined) {
-        pending = api.post('/api/v1/auth/verify-email', { body: { token }, anonymous: true });
-        verificationRequests.set(token, pending);
-    }
-
-    return pending;
+function InvalidLink({ requestId }: { requestId: string | null }) {
+    return (
+        <AuthLayout title="Link not valid">
+            <FormAlert
+                tone="danger"
+                title="This verification link is invalid, already used or expired."
+                requestId={requestId}
+            >
+                Use the latest email or register again with the same address.
+            </FormAlert>
+            <Link to="/register" className={`text-body ${LINK_CLASSES}`}>
+                Get a new link
+            </Link>
+        </AuthLayout>
+    );
 }
 
-export function VerifyEmailPage() {
-    const [searchParams] = useSearchParams();
-    const token = searchParams.get('token') ?? '';
-    const session = useSession();
-    const [state, setState] = useState<VerifyState>({ status: 'verifying' });
+function ConfirmPassword({ token }: { token: string }) {
+    const { status } = useSession();
+    const [password, setPassword] = useState('');
+    const verification = useMutation({
+        mutationFn: () =>
+            api.post('/api/v1/auth/verify-email', { body: { token, password }, anonymous: true }),
+    });
 
-    useEffect(() => {
-        if (token === '') {
-            return undefined;
+    function submit(event: SubmitEvent<HTMLFormElement>): void {
+        event.preventDefault();
+        if (!verification.isPending) {
+            verification.mutate();
         }
+    }
 
-        let isCurrent = true;
-
-        verifyOnce(token).then(
-            () => {
-                if (isCurrent) {
-                    setState({ status: 'verified' });
-                }
-            },
-            (error: unknown) => {
-                if (isCurrent) {
-                    const requestId = error instanceof ApiError ? error.requestId : null;
-                    setState({ status: 'failed', requestId });
-                }
-            },
-        );
-
-        return () => {
-            isCurrent = false;
-        };
-    }, [token]);
-
-    const continuePath = session.status === 'authenticated' ? '/' : '/login';
-    const continueLabel = session.status === 'authenticated' ? 'Go to BayPulse' : 'Sign in';
-
-    if (token === '' || state.status === 'failed') {
-        const requestId = state.status === 'failed' ? state.requestId : null;
-
+    if (verification.isSuccess) {
+        const signedIn = status === 'authenticated';
         return (
-            <AuthLayout title="Link not valid">
-                <FormAlert
-                    tone="danger"
-                    title="This verification link is invalid, already used or expired."
-                    requestId={requestId}
-                >
-                    Register again with the same email to receive a fresh link.
-                </FormAlert>
-                <Link to="/register" className={`text-body ${LINK_CLASSES}`}>
-                    Get a new link
+            <AuthLayout title="Email verified">
+                <FormAlert tone="success" title="Your email address is confirmed." />
+                <Link to={signedIn ? '/' : '/login'} className={`text-body ${LINK_CLASSES}`}>
+                    {signedIn ? 'Go to BayPulse' : 'Sign in'}
                 </Link>
             </AuthLayout>
         );
     }
 
-    if (state.status === 'verifying') {
-        return (
-            <AuthLayout title="Verifying your email">
-                <p className="flex items-center gap-2 text-body text-ink-2">
-                    <LoaderCircle className="size-4 motion-safe:animate-spin" />
-                    Confirming your link...
-                </p>
-            </AuthLayout>
-        );
+    const error = verification.error instanceof ApiError ? verification.error : null;
+    if (error?.status === 400 && !error.issueFor('password')) {
+        return <InvalidLink requestId={error.requestId} />;
     }
 
+    const passwordError =
+        error?.status === 401
+            ? 'Incorrect password. Enter the password you used to register.'
+            : error?.issueFor('password');
+    const canRetry = verification.isError && !passwordError;
+
     return (
-        <AuthLayout title="Email verified">
-            <FormAlert tone="success" title="Your email address is confirmed." />
-            <Link to={continuePath} className={`text-body ${LINK_CLASSES}`}>
-                {continueLabel}
-            </Link>
+        <AuthLayout
+            title="Verify your email"
+            description="Enter the password you chose when you registered."
+        >
+            <form onSubmit={submit} className="flex flex-col gap-4">
+                {canRetry && (
+                    <FormAlert
+                        tone="warning"
+                        title={
+                            error?.status === 429 ? 'Too many requests' : 'Verification interrupted'
+                        }
+                        requestId={error?.requestId}
+                    >
+                        {error?.message ?? 'Please try again in a moment.'}
+                    </FormAlert>
+                )}
+                <TextField
+                    label="Password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    maxLength={128}
+                    disabled={verification.isPending}
+                    value={password}
+                    onChange={(event) => {
+                        setPassword(event.target.value);
+                        if (passwordError) {
+                            verification.reset();
+                        }
+                    }}
+                    error={passwordError}
+                />
+                <Button type="submit" isLoading={verification.isPending}>
+                    {canRetry ? 'Try again' : 'Verify email'}
+                </Button>
+            </form>
         </AuthLayout>
     );
+}
+
+export function VerifyEmailPage() {
+    const [searchParams] = useSearchParams();
+    const token = searchParams.get('token')?.trim();
+
+    if (!token) {
+        return <InvalidLink requestId={null} />;
+    }
+
+    return <ConfirmPassword key={token} token={token} />;
 }

@@ -7,19 +7,22 @@ import {
     isOrgSuspendedError,
     onAuthFailure,
     refreshSession,
-    setAccessToken,
+    setSessionCredentials,
 } from '../../lib/apiClient';
 import type { CurrentUser, Session } from '../../lib/apiClient';
 import { queryClient } from '../../lib/queryClient';
 import { hasPendingOAuthAttempt, takeOAuthFailureNotice } from './oauthAttempt';
+import { clearPendingInvitation } from './pendingInvitation';
 
-export type SessionStatus = 'loading' | 'anonymous' | 'authenticated' | 'suspended' | 'unavailable';
+export type SessionStatus =
+    'loading' | 'anonymous' | 'authenticated' | 'suspended' | 'unavailable' | 'rateLimited';
 
 export interface SessionSnapshot {
     status: SessionStatus;
     user: CurrentUser | null;
     // One-line message for the next screen: why the user was signed out, or why the API is unreachable
     notice: string | null;
+    retryAt?: number;
 }
 
 // Only means "this browser signed in before"; it holds no token
@@ -88,11 +91,32 @@ export function needsOnboarding(user: CurrentUser): boolean {
     return user.organization === null && user.role !== 'PLATFORM_ADMIN';
 }
 
-function showSignedOut(notice: string | null): void {
-    setSessionHint(false);
+function clearTabSession(notice: string | null): void {
     clearAccessToken();
     queryClient.clear();
     setSnapshot({ status: 'anonymous', user: null, notice });
+}
+
+function showSignedOut(notice: string): void {
+    clearPendingInvitation();
+    setSessionHint(false);
+    clearTabSession(notice);
+}
+
+window.addEventListener('storage', (event) => {
+    if (event.key === SESSION_HINT_KEY && event.newValue === null) {
+        clearPendingInvitation();
+        clearTabSession('You signed out in another tab.');
+    }
+});
+
+function showRateLimit(retryAfterSeconds = 0): void {
+    setSnapshot({
+        status: 'rateLimited',
+        user: null,
+        notice: null,
+        retryAt: Date.now() + retryAfterSeconds * 1000,
+    });
 }
 
 function showSuspended(): void {
@@ -102,6 +126,11 @@ function showSuspended(): void {
 }
 
 function showBootstrapError(error: unknown): void {
+    if (error instanceof ApiError && error.status === 429) {
+        showRateLimit(error.retryAfterSeconds);
+        return;
+    }
+
     if (isOrgSuspendedError(error)) {
         showSuspended();
         return;
@@ -113,12 +142,20 @@ function showBootstrapError(error: unknown): void {
     }
 
     const message = error instanceof ApiError ? error.message : 'Unexpected sign-in error.';
-    clearAccessToken();
     setSnapshot({ status: 'unavailable', user: null, notice: message });
 }
 
-// Fired by apiClient when a refresh-and-retry fails mid-session (expired family or suspended org)
-onAuthFailure((reason) => {
+onAuthFailure((reason, retryAfterSeconds) => {
+    if (reason === 'ACCOUNT_CHANGED') {
+        clearTabSession('Another account signed in. Please sign in again in this tab.');
+        return;
+    }
+
+    if (reason === 'RATE_LIMITED') {
+        showRateLimit(retryAfterSeconds);
+        return;
+    }
+
     if (reason === 'ORG_SUSPENDED') {
         showSuspended();
         return;
@@ -137,24 +174,34 @@ export async function bootstrapSession(): Promise<void> {
         return;
     }
 
-    setSnapshot({ status: 'loading', user: null, notice: null });
+    const restoring: SessionSnapshot = { status: 'loading', user: null, notice: null };
+    setSnapshot(restoring);
 
     try {
         const session = await refreshSession();
+        if (snapshot !== restoring) {
+            return;
+        }
 
         if (session === null) {
             setSessionHint(false);
             const notice = takeOAuthFailureNotice(false);
-            setSnapshot({ status: 'anonymous', user: null, notice });
+            clearTabSession(notice);
             return;
         }
 
         const user = await api.get('/api/v1/me');
+        if (snapshot !== restoring) {
+            return;
+        }
+
         takeOAuthFailureNotice(true);
         setSessionHint(true);
         setSnapshot({ status: 'authenticated', user, notice: null });
     } catch (error) {
-        showBootstrapError(error);
+        if (snapshot === restoring) {
+            showBootstrapError(error);
+        }
     }
 }
 
@@ -162,7 +209,7 @@ export async function bootstrapSession(): Promise<void> {
 export async function fetchCurrentUser(): Promise<CurrentUser> {
     const user = await api.get('/api/v1/me');
 
-    if (snapshot.status === 'authenticated') {
+    if (snapshot.status === 'authenticated' && snapshot.user?.id === user.id) {
         setSnapshot({ ...snapshot, user });
     }
 
@@ -171,13 +218,18 @@ export async function fetchCurrentUser(): Promise<CurrentUser> {
 
 export function signIn(session: Session): void {
     setSessionHint(true);
-    setAccessToken(session.accessToken);
+    setSessionCredentials(session);
     setSnapshot({ status: 'authenticated', user: session.user, notice: null });
 }
 
 // Organization and role changes only reach the JWT on rotation, so onboarding refreshes right after
 export async function reloadSession(): Promise<void> {
+    const userId = snapshot.user?.id;
     const session = await refreshSession();
+
+    if (snapshot.status !== 'authenticated' || snapshot.user?.id !== userId) {
+        return;
+    }
 
     if (session === null) {
         showSignedOut('Your session ended. Please sign in again.');

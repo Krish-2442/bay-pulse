@@ -82,14 +82,14 @@ describe('booking races', () => {
         expect(booked).toBe(3);
     }, 20_000);
 
-    it('runs 8 reschedules crossing two doors in opposite directions with no deadlock', async () => {
+    it('moves 8 bookings across two doors without overlapping appointments', async () => {
         const yard = await createBookingYard();
         const doorOne = dryDoor(yard, 0);
         const doorTwo = dryDoor(yard, 1);
         const crossings: Crossing[] = [];
 
-        // Per pair: "forward" must move door one → two, "backward" door two → one, because a
-        // blocker occupies the old door at the new time. Naive old-then-new locking would deadlock.
+        // Blockers force each pair to switch doors. The facility lock serializes these requests.
+        // tests/db/transactions.test.ts exercises opposite-order door locks directly.
         for (let pair = 0; pair < 4; pair += 1) {
             const hour = 6 + pair * 2;
             const forwardId = await seedAppointment(yard, doorOne, slotAt(IST, 2, clock(hour, 0)));
@@ -136,7 +136,6 @@ describe('booking races', () => {
         });
         const doorOf = new Map(moved.map((row) => [row.id, row.dockDoorId]));
 
-        // An exhausted deadlock retry would surface as 503; every request must succeed instead.
         expect(responses.map((response) => response.status)).toEqual(Array<number>(8).fill(200));
         expect(overlaps[0]?.count).toBe(0);
 

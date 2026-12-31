@@ -34,8 +34,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm an email address with the emailed token
-         * @description Tokens are single-use and expire after 24 hours.
+         * Confirm an email address with the emailed token and registration password
+         * @description The link expires after 24 hours. An incorrect password leaves it usable until verification succeeds or the link expires.
          */
         post: operations['verifyEmail'];
         delete?: never;
@@ -1046,6 +1046,7 @@ export interface components {
         VerifyEmailRequest: {
             /** @description Single-use token from the emailed link */
             token: string;
+            password: string;
         };
         LoginRequest: {
             /**
@@ -2310,6 +2311,7 @@ export interface operations {
                 content?: never;
             };
             400: components['responses']['ValidationFailed'];
+            401: components['responses']['Unauthenticated'];
             429: components['responses']['RateLimited'];
             503: components['responses']['DependencyUnavailable'];
         };

@@ -38,7 +38,17 @@ export function normalizeBookingCode(raw: string): string | null {
 }
 
 export function readLocalDate(value: string | null): string | null {
-    return value !== null && LOCAL_DATE_PATTERN.test(value) ? value : null;
+    if (value === null || !LOCAL_DATE_PATTERN.test(value)) {
+        return null;
+    }
+
+    // JavaScript rolls some impossible dates, such as February 30, into the next month.
+    const date = new Date(`${value}T00:00:00Z`);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+        return null;
+    }
+
+    return value;
 }
 
 /** Calendar arithmetic on YYYY-MM-DD strings, independent of the browser's own time zone. */

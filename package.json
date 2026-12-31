@@ -33,7 +33,7 @@
   "homepage": "https://github.com/Krish-2442/bay-pulse#readme",
   "private": true,
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.7.0"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1191.0",

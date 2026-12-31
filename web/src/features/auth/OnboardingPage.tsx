@@ -1,14 +1,16 @@
 import { useMutation } from '@tanstack/react-query';
 import { LogOut, Truck, Warehouse } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode, SubmitEvent } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '../../components/Button';
 import { ApiErrorAlert, FormAlert } from '../../components/FormAlert';
 import { TextField } from '../../components/TextField';
 import { api, fieldError } from '../../lib/apiClient';
 import type { Organization } from '../../lib/apiClient';
-import { AuthLayout } from './AuthLayout';
+import { AuthLayout, LINK_CLASSES } from './AuthLayout';
+import { clearPendingInvitation, readPendingInvitation } from './pendingInvitation';
 import { reloadSession, signOut, useSession } from './sessionStore';
 
 type OrganizationType = Organization['type'];
@@ -49,6 +51,20 @@ export function OnboardingPage() {
     const { user } = useSession();
     const [type, setType] = useState<OrganizationType>('OPERATOR');
     const [name, setName] = useState('');
+    const [invitation, setInvitation] = useState(readPendingInvitation);
+
+    useEffect(() => {
+        const syncInvitation = () => setInvitation(readPendingInvitation());
+        window.addEventListener('storage', syncInvitation);
+        return () => window.removeEventListener('storage', syncInvitation);
+    }, []);
+
+    function dismissInvitation(): void {
+        if (invitation !== null) {
+            clearPendingInvitation(invitation);
+            setInvitation(readPendingInvitation());
+        }
+    }
 
     // The new role only reaches the access token on rotation, so refresh before leaving onboarding
     const createOrganization = useMutation({
@@ -82,6 +98,21 @@ export function OnboardingPage() {
                 </Button>
             }
         >
+            {invitation !== null && (
+                <FormAlert tone="info" title="You have a pending invitation">
+                    <div className="mt-1 flex items-center gap-3">
+                        <Link
+                            to={`/invitations/accept?token=${encodeURIComponent(invitation)}`}
+                            className={LINK_CLASSES}
+                        >
+                            Join your team
+                        </Link>
+                        <Button variant="ghost" onClick={dismissInvitation}>
+                            Dismiss
+                        </Button>
+                    </div>
+                </FormAlert>
+            )}
             <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <ApiErrorAlert error={createOrganization.error} />
                 <fieldset className="flex flex-col gap-2">
@@ -120,9 +151,12 @@ export function OnboardingPage() {
                     Create organization
                 </Button>
             </form>
-            <FormAlert tone="info" title="Joining an existing team?">
-                Ask an admin to invite this email address. The invitation link adds you directly.
-            </FormAlert>
+            {invitation === null && (
+                <FormAlert tone="info" title="Joining an existing team?">
+                    Ask an admin to invite this email address. The invitation link adds you
+                    directly.
+                </FormAlert>
+            )}
         </AuthLayout>
     );
 }

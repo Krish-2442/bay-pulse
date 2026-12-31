@@ -96,12 +96,15 @@ const authPaths: ZodOpenApiPathsObject = {
             operationId: 'verifyEmail',
             tags: ['Auth'],
             security: publicAccess,
-            summary: 'Confirm an email address with the emailed token',
-            description: 'Tokens are single-use and expire after 24 hours.',
+            summary: 'Confirm an email address with the emailed token and registration password',
+            description:
+                'The link expires after 24 hours. An incorrect password leaves it usable until ' +
+                'verification succeeds or the link expires.',
             requestBody: jsonBody(verifyEmailBodySchema),
             responses: {
                 '204': { description: 'Email verified' },
                 '400': errorResponses.validationFailed,
+                '401': errorResponses.unauthenticated,
                 '429': errorResponses.rateLimited,
                 '503': errorResponses.dependencyUnavailable,
             },

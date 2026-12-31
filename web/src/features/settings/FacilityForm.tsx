@@ -23,6 +23,7 @@ interface FacilityFormProps {
     error: unknown;
     submitLabel: string;
     onSubmit: (body: FacilityBody) => void;
+    onEdit?: () => void;
     onCancel?: () => void;
 }
 
@@ -61,12 +62,14 @@ export function FacilityForm({
     error,
     submitLabel,
     onSubmit,
+    onEdit,
     onCancel,
 }: FacilityFormProps) {
     const [values, setValues] = useState<FacilityFormValues>(initialValues);
     const [errors, setErrors] = useState<FacilityFormErrors>({});
 
     function setField(field: FacilityField, value: string): void {
+        onEdit?.();
         setValues((current) => ({ ...current, [field]: value }));
     }
 
@@ -77,6 +80,10 @@ export function FacilityForm({
 
     function handleSubmit(event: FormEvent<HTMLFormElement>): void {
         event.preventDefault();
+        if (readOnly || isSaving) {
+            return;
+        }
+
         const result = buildFacilityBody(values);
         setErrors(result.errors);
 
@@ -87,7 +94,7 @@ export function FacilityForm({
 
     return (
         <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
-            <fieldset disabled={readOnly} className="flex flex-col gap-5">
+            <fieldset disabled={readOnly || isSaving} className="flex flex-col gap-5">
                 <SectionTitle>Basics</SectionTitle>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <TextField

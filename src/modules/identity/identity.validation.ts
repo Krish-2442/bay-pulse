@@ -48,6 +48,7 @@ export const registerBodySchema = z
 export const verifyEmailBodySchema = z
     .strictObject({
         token: opaqueTokenSchema,
+        password: z.string().min(1).max(128),
     })
     .meta({ id: 'VerifyEmailRequest' });
 

@@ -123,6 +123,7 @@ export function useEventStream({
         // Non-null local copy so TypeScript keeps the narrowed type inside the inner handlers below
         const streamTarget: StreamTarget = builtTarget;
         let stopped = false;
+        let generation = 0;
         let source: EventSource | null = null;
         let retryTimer: number | undefined;
         let attempt = 0;
@@ -141,6 +142,10 @@ export function useEventStream({
 
         function listen(next: EventSource): void {
             next.addEventListener('ready', () => {
+                if (source !== next) {
+                    return;
+                }
+
                 attempt = 0;
                 setState((current) => ({ ...current, status: 'live' }));
                 onResyncRef.current();
@@ -150,7 +155,7 @@ export function useEventStream({
                 next.addEventListener(type, (message: MessageEvent) => {
                     const event = parseLiveEvent(message.data);
 
-                    if (event !== null) {
+                    if (source === next && event !== null) {
                         setState((current) => ({ ...current, lastEventAt: Date.now() }));
                         onEventRef.current(event);
                     }
@@ -160,24 +165,25 @@ export function useEventStream({
             // Any drop, including the server's retry-then-close on shutdown. The ticket is spent, so
             // EventSource's own retry would only get 401: close it and re-ticket instead.
             next.onerror = () => {
-                next.close();
-
-                if (source === next) {
-                    source = null;
+                if (source !== next) {
+                    return;
                 }
 
+                next.close();
+                source = null;
                 scheduleReconnect();
             };
         }
 
         async function connect(): Promise<void> {
+            const started = generation;
             let ticket: string;
 
             try {
                 const issued = await api.post('/api/v1/stream/ticket', { body: streamTarget });
                 ticket = issued.ticket;
             } catch (error) {
-                if (stopped) {
+                if (stopped || started !== generation) {
                     return;
                 }
 
@@ -190,7 +196,7 @@ export function useEventStream({
                 return;
             }
 
-            if (stopped) {
+            if (stopped || started !== generation) {
                 return;
             }
 
@@ -198,12 +204,34 @@ export function useEventStream({
             listen(source);
         }
 
+        function disconnect(): void {
+            stopped = true;
+            // A ticket requested before pagehide may resolve after the page has been restored.
+            generation += 1;
+            window.clearTimeout(retryTimer);
+            source?.close();
+            source = null;
+        }
+
+        function restore(event: PageTransitionEvent): void {
+            if (!event.persisted || !stopped) {
+                return;
+            }
+
+            stopped = false;
+            attempt = 0;
+            setState(INITIAL_STATE);
+            void connect();
+        }
+
+        window.addEventListener('pagehide', disconnect);
+        window.addEventListener('pageshow', restore);
         void connect();
 
         return () => {
-            stopped = true;
-            window.clearTimeout(retryTimer);
-            source?.close();
+            window.removeEventListener('pagehide', disconnect);
+            window.removeEventListener('pageshow', restore);
+            disconnect();
         };
     }, [channel, facilityId]);
 

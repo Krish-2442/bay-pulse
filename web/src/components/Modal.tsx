@@ -72,6 +72,10 @@ function DialogFrame({
     }, []);
 
     function handleCancel(event: SyntheticEvent<HTMLDialogElement>): void {
+        if (event.target !== event.currentTarget) {
+            return;
+        }
+
         // Escape would close the element by itself; React state stays the only source of truth instead
         event.preventDefault();
 

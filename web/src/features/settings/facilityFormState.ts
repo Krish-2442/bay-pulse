@@ -4,6 +4,7 @@ import { clockToMinutes } from '../yard-board/facilityTime';
 import type { Facility } from './facilityQueries';
 
 export type FacilityBody = components['schemas']['CreateFacilityRequest'];
+export type FacilityPatch = components['schemas']['UpdateFacilityRequest'];
 type SlotMinutes = FacilityBody['slotMinutes'];
 
 // Field names match the API body, so server validation issues land on the right input
@@ -202,7 +203,6 @@ export function buildFacilityBody(values: FacilityFormValues): FacilityFormResul
         return { body: null, errors };
     }
 
-    // The full settings set is sent on every save, so the server checks hours and slot grid together
     const body: FacilityBody = {
         name,
         timezone,
@@ -214,4 +214,16 @@ export function buildFacilityBody(values: FacilityFormValues): FacilityFormResul
     };
 
     return { body, errors };
+}
+
+export function changedFacilityFields(original: FacilityBody, edited: FacilityBody): FacilityPatch {
+    const changes: FacilityPatch = {};
+
+    for (const field of Object.keys(edited) as FacilityField[]) {
+        if (edited[field] !== original[field]) {
+            Object.assign(changes, { [field]: edited[field] });
+        }
+    }
+
+    return changes;
 }
