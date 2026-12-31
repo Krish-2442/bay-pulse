@@ -202,6 +202,15 @@ export const register = async (input: RegisterBody): Promise<void> => {
     }
 };
 
+const retireVerificationToken = async (key: string): Promise<void> => {
+    try {
+        await redis.del(key);
+    } catch {
+        // The guarded update decides whether the link works, even if Redis keeps it until expiry.
+        logger.warn('Could not delete the email verification key from Redis');
+    }
+};
+
 export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {
     // A password typo must leave the link usable for the rest of its original lifetime.
     const key = `verify:${sha256Hex(input.token)}`;
@@ -217,20 +226,17 @@ export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {
         select: { passwordHash: true, emailVerifiedAt: true },
     });
 
-    if (user === null) {
-        throw invalidVerificationLink();
-    }
-
-    if (user.emailVerifiedAt !== null) {
-        await redis.del(key);
+    if (
+        user === null ||
+        user.emailVerifiedAt !== null ||
+        user.passwordHash === null ||
+        sha256Hex(user.passwordHash) !== verification.credential
+    ) {
+        await retireVerificationToken(key);
         throw invalidVerificationLink();
     }
 
     const storedHash = user.passwordHash;
-    if (storedHash === null || sha256Hex(storedHash) !== verification.credential) {
-        throw invalidVerificationLink();
-    }
-
     if (!(await verifyPassword(input.password, storedHash))) {
         throw new AppError('UNAUTHENTICATED', 'Incorrect password', 401);
     }
@@ -242,11 +248,10 @@ export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {
           AND password_hash = ${storedHash}
     `;
 
+    await retireVerificationToken(key);
     if (updated !== 1) {
         throw invalidVerificationLink();
     }
-
-    await redis.del(key);
 };
 
 export const login = async (input: LoginBody): Promise<IssuedSession> => {

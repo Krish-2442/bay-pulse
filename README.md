@@ -2,7 +2,7 @@
 
 [![Verify BayPulse](https://github.com/Krish-2442/bay-pulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Krish-2442/bay-pulse/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/demo-baypulse.pages.dev-0e6c66)](https://baypulse.pages.dev)
-![Tests](https://img.shields.io/badge/tests-712%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-730%20passing-2ea44f)
 
 BayPulse helps warehouses schedule dock appointments, manage trucks in the yard and bill carriers.<br>
 Dispatchers book a slot, gate staff track the truck on a live board, and both sides can see how the visit changed the balance.
@@ -42,7 +42,7 @@ Shared accounts can run visits, but changes to facilities, doors, team membershi
 - **Concurrent booking.** When multiple dispatchers request the last available door for the same time, only one booking succeeds.
 - **Live yard board.** Server-Sent Events (SSE) deliver booking and truck updates. The board refreshes its data after reconnecting.
 - **Double-entry billing.** Charges and credits use whole paise, and every journal balances debits against credits.
-- **Safe retries.** Idempotency keys prevent duplicate bookings and checkout orders. Signed payment webhooks confirm settlement once, even after repeated delivery.
+- **Safe retries.** Reusing an idempotency key protects booking and checkout requests from duplicate processing. Signed payment webhooks prevent repeated settlement.
 - **Background workers.** BullMQ workers generate PDF gate passes, receipts and statements, and run timers for reminders and missed appointments.
 
 ## Architecture
@@ -94,11 +94,11 @@ From the repository root, start each process in a separate terminal.
 | Background worker | `npm run dev:worker` |
 | Web app | `npm --prefix web run dev` |
 
-Open [localhost:5173](http://localhost:5173) and use a [demo account](#try-the-live-demo). For a new account, open [Mailpit](http://localhost:8025) and follow the verification link. Floci provides local object storage for PDFs.
+Open [localhost:5173](http://localhost:5173) and use a [demo account](#try-the-live-demo). For a new account, open [Mailpit](http://localhost:8025), follow the verification link and enter the password you chose during registration. Floci provides local object storage for PDFs.
 
 ### 4. Run the checks
 
-**712 passing Vitest tests** · 457 unit and HTTP tests + 255 database and race tests.
+**730 passing Vitest tests** · 473 unit and HTTP tests + 257 database and race tests.
 
 | Command | What it checks |
 | --- | --- |

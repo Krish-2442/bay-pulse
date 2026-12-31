@@ -148,6 +148,10 @@ export function newIdempotencyKey(): string {
     return crypto.randomUUID();
 }
 
+export function getSessionVersion(): number {
+    return sessionVersion;
+}
+
 export function setSessionCredentials(session: Session): void {
     clearAccessToken();
     sessionUserId = session.user.id;
@@ -218,6 +222,26 @@ function isErrorEnvelope(value: unknown): value is Schemas['ErrorEnvelope'] {
     return typeof code === 'string' && typeof message === 'string';
 }
 
+function retryAfterSeconds(header: string | null): number | undefined {
+    const value = header?.trim();
+    if (!value) {
+        return undefined;
+    }
+
+    if (/^\d+$/.test(value)) {
+        const seconds = Number(value);
+        return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+    }
+
+    // HTTP dates start with a weekday. Date.parse also accepts signed and fractional numbers.
+    if (!/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(value)) {
+        return undefined;
+    }
+
+    const seconds = Math.ceil((Date.parse(value) - Date.now()) / 1000);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
 async function readApiError(response: Response): Promise<ApiError> {
     const headerRequestId = response.headers.get('X-Request-ID');
     let payload: unknown = null;
@@ -230,15 +254,13 @@ async function readApiError(response: Response): Promise<ApiError> {
 
     const error = isErrorEnvelope(payload) ? payload.error : null;
     if (response.status === 429) {
-        const seconds = Number(response.headers.get('Retry-After'));
-        const retryAfter = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
         return new ApiError(
             429,
             'RATE_LIMITED',
             error?.message ?? 'Too many requests. Please try again shortly.',
             error?.details,
             error?.requestId ?? headerRequestId,
-            retryAfter,
+            retryAfterSeconds(response.headers.get('Retry-After')),
         );
     }
 
@@ -306,6 +328,7 @@ async function sendWithRetry(
     url: string,
     init: RequestInit,
     policy: RetryPolicy,
+    version?: number,
 ): Promise<Response> {
     const deadline = Date.now() + WAKE_BUDGET_MS;
     let isWaking = false;
@@ -318,8 +341,22 @@ async function sendWithRetry(
             const canWait = !isLastAttempt && Date.now() + delayMs < deadline;
             let response: Response | null = null;
 
+            if (version !== undefined) {
+                assertCurrentSession(version);
+            }
+
+            // A same-user refresh during backoff can rotate the bearer without changing the session.
+            const headers = new Headers(init.headers);
+            if (version !== undefined && policy !== 'refresh' && accessToken !== null) {
+                headers.set('Authorization', `Bearer ${accessToken}`);
+            }
+
             try {
-                response = await sendFetch(url, init, Math.max(deadline - Date.now(), 1));
+                response = await sendFetch(
+                    url,
+                    { ...init, headers },
+                    Math.max(deadline - Date.now(), 1),
+                );
             } catch (error) {
                 if (!canWait || !isRefusedConnection(error, policy)) {
                     throw isWaking ? new ApiError(0, 'SERVER_WAKING', WAKING_MESSAGE) : error;
@@ -381,15 +418,11 @@ function buildUrl(path: string, options: RequestOptions<unknown>): string {
     return queryString === '' ? url : `${url}?${queryString}`;
 }
 
-function buildHeaders(options: RequestOptions<unknown>, token: string | null): Headers {
+function buildHeaders(options: RequestOptions<unknown>): Headers {
     const headers = new Headers({ Accept: 'application/json' });
 
     if (options.body !== undefined) {
         headers.set('Content-Type', 'application/json');
-    }
-
-    if (token !== null) {
-        headers.set('Authorization', `Bearer ${token}`);
     }
 
     if (options.idempotencyKey !== undefined) {
@@ -403,18 +436,23 @@ function send(
     method: HttpMethod,
     path: string,
     options: RequestOptions<unknown>,
-    token: string | null,
+    version: number,
 ): Promise<Response> {
     const body = options.body === undefined ? undefined : JSON.stringify(options.body);
-    const init = { method: method.toUpperCase(), headers: buildHeaders(options, token), body };
+    const init = { method: method.toUpperCase(), headers: buildHeaders(options), body };
 
-    return sendWithRetry(buildUrl(path, options), init, retryPolicyFor(method, path, options));
+    return sendWithRetry(
+        buildUrl(path, options),
+        init,
+        retryPolicyFor(method, path, options),
+        options.anonymous ? undefined : version,
+    );
 }
 
 async function postRefresh(version: number): Promise<Session | null> {
     assertCurrentSession(version);
     const init = { method: 'POST', headers: { Accept: 'application/json' } };
-    const response = await sendWithRetry(REFRESH_PATH, init, 'refresh');
+    const response = await sendWithRetry(REFRESH_PATH, init, 'refresh', version);
 
     if (response.ok) {
         const payload = (await response.json()) as { data: Session };
@@ -440,9 +478,6 @@ async function postRefresh(version: number): Promise<Session | null> {
 
     const error = await readApiError(response);
     assertCurrentSession(version);
-    if (error.status === 429) {
-        notifyAuthFailure('RATE_LIMITED', error.retryAfterSeconds);
-    }
     throw error;
 }
 
@@ -460,10 +495,12 @@ async function refreshAcrossTabs(version: number): Promise<Session | null> {
  * Rotates the refresh cookie and stores the new access token in memory.
  * Resolves null when there is no valid session (401); throws ApiError for 403, 429, 5xx or network failures.
  */
-export function refreshSession(): Promise<Session | null> {
+export async function refreshSession(
+    options: { handleRateLimitLocally?: boolean } = {},
+): Promise<Session | null> {
+    const version = sessionVersion;
     // Single flight: concurrent 401s share one rotation, because sending the same rt twice is treated as reuse and revokes the family
     if (refreshInFlight === null) {
-        const version = sessionVersion;
         refreshInFlight = refreshAcrossTabs(version).finally(() => {
             if (sessionVersion === version) {
                 refreshInFlight = null;
@@ -471,7 +508,20 @@ export function refreshSession(): Promise<Session | null> {
         });
     }
 
-    return refreshInFlight;
+    try {
+        return await refreshInFlight;
+    } catch (error) {
+        // Only the caller that already accepted an invitation has its own recovery screen.
+        if (
+            !options.handleRateLimitLocally &&
+            version === sessionVersion &&
+            error instanceof ApiError &&
+            error.status === 429
+        ) {
+            notifyAuthFailure('RATE_LIMITED', error.retryAfterSeconds);
+        }
+        throw error;
+    }
 }
 
 async function refreshForRetry(): Promise<Session | null> {
@@ -501,7 +551,7 @@ async function request<Data>(
 ): Promise<Data> {
     const isAnonymous = options.anonymous === true;
     const version = sessionVersion;
-    let response = await send(method, path, options, isAnonymous ? null : accessToken);
+    let response = await send(method, path, options, version);
 
     // One silent refresh per request; the retry reuses the same Idempotency-Key, so a replayed write stays safe
     if (response.status === 401 && !isAnonymous) {
@@ -517,7 +567,7 @@ async function request<Data>(
         }
 
         assertCurrentSession(version);
-        response = await send(method, path, options, session.accessToken);
+        response = await send(method, path, options, version);
 
         if (response.status === 401 && version === sessionVersion) {
             notifyAuthFailure('SESSION_EXPIRED');
@@ -535,6 +585,9 @@ async function request<Data>(
     }
 
     if (response.status === 204) {
+        if (!isAnonymous) {
+            assertCurrentSession(version);
+        }
         return undefined as Data;
     }
 

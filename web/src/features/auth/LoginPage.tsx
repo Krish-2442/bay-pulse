@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
 import { ApiErrorAlert, FormAlert } from '../../components/FormAlert';
 import { TextField } from '../../components/TextField';
-import { api, ApiError, fieldError } from '../../lib/apiClient';
+import { api, ApiError, fieldError, getSessionVersion } from '../../lib/apiClient';
 import { AuthLayout, FormDivider, LINK_CLASSES } from './AuthLayout';
 import { OAuthButtons } from './OAuthButtons';
 import { signIn, useSession } from './sessionStore';
@@ -20,6 +20,12 @@ function isUnverifiedEmailError(error: unknown): boolean {
     return error instanceof ApiError && error.reason === 'EMAIL_NOT_VERIFIED';
 }
 
+export async function loginWithPassword(form: LoginForm): Promise<void> {
+    const version = getSessionVersion();
+    const session = await api.post('/api/v1/auth/login', { body: form, anonymous: true });
+    signIn(session, version);
+}
+
 export function LoginPage() {
     const navigate = useNavigate();
     const { notice } = useSession();
@@ -28,9 +34,7 @@ export function LoginPage() {
 
     // On success GuestOnlyRoute sees the new session and redirects (honoring ?next=)
     const login = useMutation({
-        mutationFn: (form: LoginForm) =>
-            api.post('/api/v1/auth/login', { body: form, anonymous: true }),
-        onSuccess: (session) => signIn(session),
+        mutationFn: loginWithPassword,
         onError: (error, form) => {
             if (isUnverifiedEmailError(error)) {
                 const query = new URLSearchParams({ email: form.email, reason: 'unverified' });

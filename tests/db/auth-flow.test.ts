@@ -1,3 +1,5 @@
+import { inspect } from 'node:util';
+
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +9,7 @@ import { prisma } from '../../src/infra/db/prisma-client.js';
 import type { MailMessage } from '../../src/infra/mail/mailer.js';
 import { closeRedis, redis } from '../../src/infra/redis/redis-client.js';
 import { sha256Hex } from '../../src/modules/identity/token.service.js';
+import { newId } from '../../src/shared/ids.js';
 import { createLogger } from '../../src/shared/logger.js';
 import { hashPassword } from '../../src/shared/password.js';
 import { ownerPool, uniqueEmail } from '../helpers/db-fixtures.js';
@@ -19,6 +22,16 @@ vi.mock('../../src/infra/mail/mailer.js', () => ({
         outbox.push(message);
     },
 }));
+
+// Keep the service's logger accessible so the cleanup tests can inspect its warning arguments.
+vi.mock(import('../../src/shared/logger.js'), async (importOriginal) => {
+    const { createLogger } = await importOriginal();
+    const authLogger = createLogger('auth');
+    return {
+        createLogger: (name, options) =>
+            name === 'auth' ? authLogger : createLogger(name, options),
+    };
+});
 
 interface Member {
     userId: string;
@@ -206,6 +219,50 @@ describe('registration and email verification', () => {
         await signIn(email);
     });
 
+    it('keeps the committed 204 and rejects a replay even when Redis deletion fails', async () => {
+        const email = uniqueEmail();
+        await register(email);
+        const token = latestLinkTokenFor(email);
+        const key = `verify:${sha256Hex(token)}`;
+        const warn = vi.spyOn(createLogger('auth'), 'warn');
+        const remove = vi.spyOn(redis, 'del').mockRejectedValue(new Error(`Failed for ${token}`));
+
+        try {
+            expect((await verify(token)).status).toBe(204);
+            const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+            expect(user.emailVerifiedAt).toBeInstanceOf(Date);
+            expect(await redis.exists(key)).toBe(1);
+            expect(warn).toHaveBeenCalledOnce();
+
+            const replay = await verify(token);
+            expect(replay.status).toBe(400);
+            expect(replay.body.error.code).toBe('VALIDATION_FAILED');
+            expect(remove.mock.calls).toEqual([[key], [key]]);
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(inspect(warn.mock.calls)).not.toContain(token);
+        } finally {
+            remove.mockRestore();
+            warn.mockRestore();
+            await redis.del(key);
+        }
+    });
+
+    it('retires submitted links for missing users and accounts without a password', async () => {
+        const email = uniqueEmail();
+        await register(email);
+        const token = latestLinkTokenFor(email);
+        const key = `verify:${sha256Hex(token)}`;
+        const user = await prisma.user.update({ where: { email }, data: { passwordHash: null } });
+        expect(user.emailVerifiedAt).toBeNull();
+        expect((await verify(token)).status).toBe(400);
+        expect(await redis.exists(key)).toBe(0);
+
+        const missing = { userId: newId(), credential: sha256Hex(memberPasswordHash) };
+        await redis.set(key, JSON.stringify(missing), 'EX', 60);
+        expect((await verify(token)).status).toBe(400);
+        expect(await redis.exists(key)).toBe(0);
+    });
+
     it('allows only one verification when two submissions overlap', async () => {
         const email = uniqueEmail();
         await register(email);
@@ -251,6 +308,7 @@ describe('registration and email verification', () => {
         }
 
         expect((await verification).status).toBe(400);
+        expect(await redis.exists(`verify:${sha256Hex(token)}`)).toBe(0);
         const user = await prisma.user.findUniqueOrThrow({ where: { email } });
         expect(user.passwordHash).toBe(replacement);
         expect(user.emailVerifiedAt).toBeNull();
@@ -265,6 +323,8 @@ describe('registration and email verification', () => {
         const secondLink = latestLinkTokenFor(email);
 
         expect((await verify(firstLink)).status).toBe(400);
+        expect(await redis.exists(`verify:${sha256Hex(firstLink)}`)).toBe(0);
+        expect(await redis.exists(`verify:${sha256Hex(secondLink)}`)).toBe(1);
         expect((await verify(secondLink, NEW_PASSWORD)).status).toBe(204);
         expect((await login(email, PASSWORD)).status).toBe(401);
 

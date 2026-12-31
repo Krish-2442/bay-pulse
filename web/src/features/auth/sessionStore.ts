@@ -4,6 +4,7 @@ import {
     api,
     ApiError,
     clearAccessToken,
+    getSessionVersion,
     isOrgSuspendedError,
     onAuthFailure,
     refreshSession,
@@ -79,12 +80,12 @@ function subscribe(listener: () => void): () => void {
     };
 }
 
-function getSnapshot(): SessionSnapshot {
+export function getSessionSnapshot(): SessionSnapshot {
     return snapshot;
 }
 
 export function useSession(): SessionSnapshot {
-    return useSyncExternalStore(subscribe, getSnapshot);
+    return useSyncExternalStore(subscribe, getSessionSnapshot);
 }
 
 export function needsOnboarding(user: CurrentUser): boolean {
@@ -104,8 +105,15 @@ function showSignedOut(notice: string): void {
 }
 
 window.addEventListener('storage', (event) => {
-    if (event.key === SESSION_HINT_KEY && event.newValue === null) {
-        clearPendingInvitation();
+    try {
+        if (event.storageArea != null && event.storageArea !== window.localStorage) {
+            return;
+        }
+    } catch {
+        // Storage access can be blocked even when the browser delivers a sign-out event.
+    }
+
+    if (event.key === null || (event.key === SESSION_HINT_KEY && event.newValue === null)) {
         clearTabSession('You signed out in another tab.');
     }
 });
@@ -216,18 +224,27 @@ export async function fetchCurrentUser(): Promise<CurrentUser> {
     return user;
 }
 
-export function signIn(session: Session): void {
+export function signIn(session: Session, version: number): void {
+    if (version !== getSessionVersion()) {
+        return;
+    }
+
     setSessionHint(true);
     setSessionCredentials(session);
     setSnapshot({ status: 'authenticated', user: session.user, notice: null });
 }
 
 // Organization and role changes only reach the JWT on rotation, so onboarding refreshes right after
-export async function reloadSession(): Promise<void> {
+export async function reloadSession(options: { afterInvitation?: boolean } = {}): Promise<void> {
+    const version = getSessionVersion();
     const userId = snapshot.user?.id;
-    const session = await refreshSession();
+    const session = await refreshSession({ handleRateLimitLocally: options.afterInvitation });
 
-    if (snapshot.status !== 'authenticated' || snapshot.user?.id !== userId) {
+    if (
+        version !== getSessionVersion() ||
+        snapshot.status !== 'authenticated' ||
+        snapshot.user?.id !== userId
+    ) {
         return;
     }
 
@@ -236,7 +253,9 @@ export async function reloadSession(): Promise<void> {
         return;
     }
 
-    signIn(session);
+    // Refresh already rotated this user's credentials. Only a new login starts a session.
+    setSessionHint(true);
+    setSnapshot({ status: 'authenticated', user: session.user, notice: null });
 }
 
 export async function signOut(): Promise<void> {
