@@ -196,6 +196,29 @@ describe('GET /api/openapi.json', () => {
         }
     });
 
+    it('requires password confirmation and documents a wrong password for email verification', async () => {
+        const { body } = await request(app).get('/api/openapi.json');
+        const operation = findOperation(body, 'verifyEmail');
+
+        expect(operation.requestBody).toMatchObject({
+            required: true,
+            content: {
+                'application/json': { schema: { $ref: '#/components/schemas/VerifyEmailRequest' } },
+            },
+        });
+        expect(body.components.schemas.VerifyEmailRequest.required.sort()).toEqual([
+            'password',
+            'token',
+        ]);
+        expect(Object.keys(readResponses(body, 'verifyEmail')).sort()).toEqual([
+            '204',
+            '400',
+            '401',
+            '429',
+            '503',
+        ]);
+    });
+
     it('documents exactly the error codes the API can emit', async () => {
         const response = await request(app).get('/api/openapi.json');
         const errorSchema = response.body.components.schemas.ErrorEnvelope;

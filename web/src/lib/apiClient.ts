@@ -9,7 +9,8 @@ export type UserRole = NonNullable<CurrentUser['role']>;
 export type ValidationIssue = Schemas['ValidationIssue'];
 export type ApiErrorCode = Schemas['ErrorEnvelope']['error']['code'];
 export type ClientErrorCode = 'NETWORK_ERROR' | 'TIMEOUT' | 'SERVER_WAKING' | 'UNEXPECTED_RESPONSE';
-export type AuthFailureReason = 'SESSION_EXPIRED' | 'ORG_SUSPENDED';
+export type AuthFailureReason =
+    'SESSION_EXPIRED' | 'ORG_SUSPENDED' | 'ACCOUNT_CHANGED' | 'RATE_LIMITED';
 
 type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
@@ -53,7 +54,7 @@ export interface RequestOptions<Body> {
     anonymous?: boolean;
 }
 
-type AuthFailureListener = (reason: AuthFailureReason) => void;
+type AuthFailureListener = (reason: AuthFailureReason, retryAfterSeconds?: number) => void;
 
 const REFRESH_PATH = '/api/v1/auth/refresh';
 const LOGIN_PATH = '/api/v1/auth/login';
@@ -72,6 +73,8 @@ const REFRESH_RETRY_STATUSES = [502, 503, 521, 522, 523];
 
 // The access token lives only in this module's memory: no script-readable storage, and a reload re-mints it from the HttpOnly rt cookie
 let accessToken: string | null = null;
+let sessionUserId: string | null = null;
+let sessionVersion = 0;
 let refreshInFlight: Promise<Session | null> | null = null;
 const authFailureListeners = new Set<AuthFailureListener>();
 
@@ -84,6 +87,7 @@ export class ApiError extends Error {
     readonly details: unknown;
     readonly requestId: string | null;
     readonly issues: ValidationIssue[];
+    readonly retryAfterSeconds?: number;
 
     constructor(
         status: number,
@@ -91,6 +95,7 @@ export class ApiError extends Error {
         message: string,
         details: unknown = undefined,
         requestId: string | null = null,
+        retryAfterSeconds?: number,
     ) {
         super(message);
         this.name = 'ApiError';
@@ -99,6 +104,7 @@ export class ApiError extends Error {
         this.details = details;
         this.requestId = requestId;
         this.issues = readValidationIssues(code, details);
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 
     // Login and refresh return 403 FORBIDDEN with details.reason EMAIL_NOT_VERIFIED or ORG_SUSPENDED
@@ -142,12 +148,27 @@ export function newIdempotencyKey(): string {
     return crypto.randomUUID();
 }
 
-export function setAccessToken(token: string): void {
-    accessToken = token;
+export function getSessionVersion(): number {
+    return sessionVersion;
+}
+
+export function setSessionCredentials(session: Session): void {
+    clearAccessToken();
+    sessionUserId = session.user.id;
+    accessToken = session.accessToken;
 }
 
 export function clearAccessToken(): void {
+    sessionVersion += 1;
+    refreshInFlight = null;
+    sessionUserId = null;
     accessToken = null;
+}
+
+function assertCurrentSession(version: number): void {
+    if (version !== sessionVersion) {
+        throw new ApiError(401, 'UNAUTHENTICATED', 'The session has changed.');
+    }
 }
 
 export function onAuthFailure(listener: AuthFailureListener): () => void {
@@ -179,11 +200,11 @@ function changeWakingCount(delta: number): void {
     }
 }
 
-function endSession(reason: AuthFailureReason): void {
+function notifyAuthFailure(reason: AuthFailureReason, retryAfterSeconds?: number): void {
     accessToken = null;
 
     for (const listener of authFailureListeners) {
-        listener(reason);
+        listener(reason, retryAfterSeconds);
     }
 }
 
@@ -201,6 +222,26 @@ function isErrorEnvelope(value: unknown): value is Schemas['ErrorEnvelope'] {
     return typeof code === 'string' && typeof message === 'string';
 }
 
+function retryAfterSeconds(header: string | null): number | undefined {
+    const value = header?.trim();
+    if (!value) {
+        return undefined;
+    }
+
+    if (/^\d+$/.test(value)) {
+        const seconds = Number(value);
+        return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+    }
+
+    // HTTP dates start with a weekday. Date.parse also accepts signed and fractional numbers.
+    if (!/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(value)) {
+        return undefined;
+    }
+
+    const seconds = Math.ceil((Date.parse(value) - Date.now()) / 1000);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
 async function readApiError(response: Response): Promise<ApiError> {
     const headerRequestId = response.headers.get('X-Request-ID');
     let payload: unknown = null;
@@ -211,18 +252,30 @@ async function readApiError(response: Response): Promise<ApiError> {
         payload = null;
     }
 
+    const error = isErrorEnvelope(payload) ? payload.error : null;
+    if (response.status === 429) {
+        return new ApiError(
+            429,
+            'RATE_LIMITED',
+            error?.message ?? 'Too many requests. Please try again shortly.',
+            error?.details,
+            error?.requestId ?? headerRequestId,
+            retryAfterSeconds(response.headers.get('Retry-After')),
+        );
+    }
+
     // Every real API error carries the envelope, so a bare 5xx came from the gateway in front of it
-    if (!isErrorEnvelope(payload) && GATEWAY_STATUSES.includes(response.status)) {
+    if (error === null && GATEWAY_STATUSES.includes(response.status)) {
         return new ApiError(response.status, 'SERVER_WAKING', WAKING_MESSAGE, undefined, null);
     }
 
-    if (!isErrorEnvelope(payload)) {
+    if (error === null) {
         const message = `The server returned an unexpected response (HTTP ${response.status}).`;
         const code = 'UNEXPECTED_RESPONSE';
         return new ApiError(response.status, code, message, undefined, headerRequestId);
     }
 
-    const { code, message, details, requestId } = payload.error;
+    const { code, message, details, requestId } = error;
     return new ApiError(response.status, code, message, details, requestId ?? headerRequestId);
 }
 
@@ -275,6 +328,7 @@ async function sendWithRetry(
     url: string,
     init: RequestInit,
     policy: RetryPolicy,
+    version?: number,
 ): Promise<Response> {
     const deadline = Date.now() + WAKE_BUDGET_MS;
     let isWaking = false;
@@ -287,8 +341,22 @@ async function sendWithRetry(
             const canWait = !isLastAttempt && Date.now() + delayMs < deadline;
             let response: Response | null = null;
 
+            if (version !== undefined) {
+                assertCurrentSession(version);
+            }
+
+            // A same-user refresh during backoff can rotate the bearer without changing the session.
+            const headers = new Headers(init.headers);
+            if (version !== undefined && policy !== 'refresh' && accessToken !== null) {
+                headers.set('Authorization', `Bearer ${accessToken}`);
+            }
+
             try {
-                response = await sendFetch(url, init, Math.max(deadline - Date.now(), 1));
+                response = await sendFetch(
+                    url,
+                    { ...init, headers },
+                    Math.max(deadline - Date.now(), 1),
+                );
             } catch (error) {
                 if (!canWait || !isRefusedConnection(error, policy)) {
                     throw isWaking ? new ApiError(0, 'SERVER_WAKING', WAKING_MESSAGE) : error;
@@ -350,15 +418,11 @@ function buildUrl(path: string, options: RequestOptions<unknown>): string {
     return queryString === '' ? url : `${url}?${queryString}`;
 }
 
-function buildHeaders(options: RequestOptions<unknown>, token: string | null): Headers {
+function buildHeaders(options: RequestOptions<unknown>): Headers {
     const headers = new Headers({ Accept: 'application/json' });
 
     if (options.body !== undefined) {
         headers.set('Content-Type', 'application/json');
-    }
-
-    if (token !== null) {
-        headers.set('Authorization', `Bearer ${token}`);
     }
 
     if (options.idempotencyKey !== undefined) {
@@ -372,40 +436,58 @@ function send(
     method: HttpMethod,
     path: string,
     options: RequestOptions<unknown>,
-    token: string | null,
+    version: number,
 ): Promise<Response> {
     const body = options.body === undefined ? undefined : JSON.stringify(options.body);
-    const init = { method: method.toUpperCase(), headers: buildHeaders(options, token), body };
+    const init = { method: method.toUpperCase(), headers: buildHeaders(options), body };
 
-    return sendWithRetry(buildUrl(path, options), init, retryPolicyFor(method, path, options));
+    return sendWithRetry(
+        buildUrl(path, options),
+        init,
+        retryPolicyFor(method, path, options),
+        options.anonymous ? undefined : version,
+    );
 }
 
-async function postRefresh(): Promise<Session | null> {
+async function postRefresh(version: number): Promise<Session | null> {
+    assertCurrentSession(version);
     const init = { method: 'POST', headers: { Accept: 'application/json' } };
-    const response = await sendWithRetry(REFRESH_PATH, init, 'refresh');
+    const response = await sendWithRetry(REFRESH_PATH, init, 'refresh', version);
 
     if (response.ok) {
         const payload = (await response.json()) as { data: Session };
+        assertCurrentSession(version);
+
+        // The cookie is shared across tabs. Never replay this tab's request as a different user.
+        if (sessionUserId !== null && sessionUserId !== payload.data.user.id) {
+            notifyAuthFailure('ACCOUNT_CHANGED');
+            throw new ApiError(401, 'UNAUTHENTICATED', 'The signed-in account changed.');
+        }
+
+        sessionUserId = payload.data.user.id;
         accessToken = payload.data.accessToken;
         return payload.data;
     }
 
-    accessToken = null;
+    assertCurrentSession(version);
 
     if (response.status === 401) {
+        accessToken = null;
         return null;
     }
 
-    throw await readApiError(response);
+    const error = await readApiError(response);
+    assertCurrentSession(version);
+    throw error;
 }
 
-async function refreshAcrossTabs(): Promise<Session | null> {
+async function refreshAcrossTabs(version: number): Promise<Session | null> {
     if (!('locks' in navigator)) {
-        return postRefresh();
+        return postRefresh(version);
     }
 
     // Tabs share one rt cookie: the Web Lock makes a second tab wait, then rotate the cookie the first tab already rotated
-    const session = await navigator.locks.request(REFRESH_LOCK_NAME, () => postRefresh());
+    const session = await navigator.locks.request(REFRESH_LOCK_NAME, () => postRefresh(version));
     return session;
 }
 
@@ -413,29 +495,49 @@ async function refreshAcrossTabs(): Promise<Session | null> {
  * Rotates the refresh cookie and stores the new access token in memory.
  * Resolves null when there is no valid session (401); throws ApiError for 403, 429, 5xx or network failures.
  */
-export function refreshSession(): Promise<Session | null> {
+export async function refreshSession(
+    options: { handleRateLimitLocally?: boolean } = {},
+): Promise<Session | null> {
+    const version = sessionVersion;
     // Single flight: concurrent 401s share one rotation, because sending the same rt twice is treated as reuse and revokes the family
     if (refreshInFlight === null) {
-        refreshInFlight = refreshAcrossTabs().finally(() => {
-            refreshInFlight = null;
+        refreshInFlight = refreshAcrossTabs(version).finally(() => {
+            if (sessionVersion === version) {
+                refreshInFlight = null;
+            }
         });
     }
 
-    return refreshInFlight;
+    try {
+        return await refreshInFlight;
+    } catch (error) {
+        // Only the caller that already accepted an invitation has its own recovery screen.
+        if (
+            !options.handleRateLimitLocally &&
+            version === sessionVersion &&
+            error instanceof ApiError &&
+            error.status === 429
+        ) {
+            notifyAuthFailure('RATE_LIMITED', error.retryAfterSeconds);
+        }
+        throw error;
+    }
 }
 
 async function refreshForRetry(): Promise<Session | null> {
+    const version = sessionVersion;
     try {
         const session = await refreshSession();
+        assertCurrentSession(version);
 
         if (session === null) {
-            endSession('SESSION_EXPIRED');
+            notifyAuthFailure('SESSION_EXPIRED');
         }
 
         return session;
     } catch (error) {
-        if (isOrgSuspendedError(error)) {
-            endSession('ORG_SUSPENDED');
+        if (version === sessionVersion && isOrgSuspendedError(error)) {
+            notifyAuthFailure('ORG_SUSPENDED');
         }
 
         throw error;
@@ -448,38 +550,51 @@ async function request<Data>(
     options: RequestOptions<unknown>,
 ): Promise<Data> {
     const isAnonymous = options.anonymous === true;
-    let response = await send(method, path, options, isAnonymous ? null : accessToken);
+    const version = sessionVersion;
+    let response = await send(method, path, options, version);
 
     // One silent refresh per request; the retry reuses the same Idempotency-Key, so a replayed write stays safe
     if (response.status === 401 && !isAnonymous) {
+        assertCurrentSession(version);
+        if (sessionUserId === null) {
+            throw await readApiError(response);
+        }
+
         const session = await refreshForRetry();
 
         if (session === null) {
             throw await readApiError(response);
         }
 
-        response = await send(method, path, options, session.accessToken);
+        assertCurrentSession(version);
+        response = await send(method, path, options, version);
 
-        if (response.status === 401) {
-            endSession('SESSION_EXPIRED');
+        if (response.status === 401 && version === sessionVersion) {
+            notifyAuthFailure('SESSION_EXPIRED');
         }
     }
 
     if (!response.ok) {
         const error = await readApiError(response);
 
-        if (!isAnonymous && isOrgSuspendedError(error)) {
-            endSession('ORG_SUSPENDED');
+        if (!isAnonymous && version === sessionVersion && isOrgSuspendedError(error)) {
+            notifyAuthFailure('ORG_SUSPENDED');
         }
 
         throw error;
     }
 
     if (response.status === 204) {
+        if (!isAnonymous) {
+            assertCurrentSession(version);
+        }
         return undefined as Data;
     }
 
     const payload = (await response.json()) as { data: Data };
+    if (!isAnonymous) {
+        assertCurrentSession(version);
+    }
     return payload.data;
 }
 

@@ -34,12 +34,45 @@ function RestoringSession() {
     );
 }
 
+function RateLimitNotice({ retryAt }: { retryAt: number }) {
+    const [now, setNow] = useState(Date.now);
+    const seconds = Math.max(0, Math.ceil((retryAt - now) / 1000));
+
+    useEffect(() => {
+        if (seconds === 0) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => setNow(Date.now()), 1000);
+        return () => window.clearTimeout(timer);
+    }, [seconds]);
+
+    return (
+        <AuthLayout title="Too many requests">
+            <p className="text-body text-ink-2">
+                Please wait a moment before restoring your session.
+            </p>
+            <Button
+                variant="secondary"
+                disabled={seconds > 0}
+                onClick={() => void bootstrapSession()}
+            >
+                {seconds > 0 ? `Retry in ${seconds}s` : 'Retry'}
+            </Button>
+        </AuthLayout>
+    );
+}
+
 // Root layout: no route renders until the boot-time silent refresh has settled
 export function SessionGate() {
     const session = useSession();
 
     if (session.status === 'loading') {
         return <RestoringSession />;
+    }
+
+    if (session.status === 'rateLimited') {
+        return <RateLimitNotice retryAt={session.retryAt ?? 0} />;
     }
 
     if (session.status === 'unavailable') {

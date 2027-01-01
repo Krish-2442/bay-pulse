@@ -360,7 +360,7 @@ describe('GitHub sign-in', () => {
         const attackerLogin = await login(victimEmail, ATTACKER_PASSWORD);
         const attackerVerify = await request(app)
             .post('/api/v1/auth/verify-email')
-            .send({ token: attackerLink });
+            .send({ token: attackerLink, password: ATTACKER_PASSWORD });
 
         expect(pending.passwordHash).not.toBeNull();
         expect(ownerSignIn.status).toBe(302);

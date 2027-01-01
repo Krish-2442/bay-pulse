@@ -202,9 +202,19 @@ export const register = async (input: RegisterBody): Promise<void> => {
     }
 };
 
+const retireVerificationToken = async (key: string): Promise<void> => {
+    try {
+        await redis.del(key);
+    } catch {
+        // The guarded update decides whether the link works, even if Redis keeps it until expiry.
+        logger.warn('Could not delete the email verification key from Redis');
+    }
+};
+
 export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {
-    // GETDEL reads and deletes in one atomic step, so a link works at most once.
-    const stored = await redis.getdel(`verify:${sha256Hex(input.token)}`);
+    // A password typo must leave the link usable for the rest of its original lifetime.
+    const key = `verify:${sha256Hex(input.token)}`;
+    const stored = await redis.get(key);
 
     if (stored === null) {
         throw invalidVerificationLink();
@@ -213,21 +223,35 @@ export const verifyEmail = async (input: VerifyEmailBody): Promise<void> => {
     const verification = verificationSchema.parse(JSON.parse(stored));
     const user = await prisma.user.findUnique({
         where: { id: verification.userId },
-        select: { passwordHash: true },
+        select: { passwordHash: true, emailVerifiedAt: true },
     });
 
-    // Re-registering a pending account changes its hash, which retires every older link, so a
-    // stale link can never activate somebody else's newer password.
-    const storedHash = user?.passwordHash ?? null;
-
-    if (storedHash === null || sha256Hex(storedHash) !== verification.credential) {
+    if (
+        user === null ||
+        user.emailVerifiedAt !== null ||
+        user.passwordHash === null ||
+        sha256Hex(user.passwordHash) !== verification.credential
+    ) {
+        await retireVerificationToken(key);
         throw invalidVerificationLink();
     }
 
-    await prisma.$executeRaw`
+    const storedHash = user.passwordHash;
+    if (!(await verifyPassword(input.password, storedHash))) {
+        throw new AppError('UNAUTHENTICATED', 'Incorrect password', 401);
+    }
+
+    // A second registration can replace the hash while Argon2 is running.
+    const updated = await prisma.$executeRaw`
         UPDATE users SET email_verified_at = now()
         WHERE id = ${verification.userId}::uuid AND email_verified_at IS NULL
+          AND password_hash = ${storedHash}
     `;
+
+    await retireVerificationToken(key);
+    if (updated !== 1) {
+        throw invalidVerificationLink();
+    }
 };
 
 export const login = async (input: LoginBody): Promise<IssuedSession> => {

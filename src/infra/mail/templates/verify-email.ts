@@ -14,10 +14,10 @@ export interface VerifyEmailMessage {
 export const renderVerifyEmail = (data: VerifyEmailData): RenderedEmail =>
     renderContent({
         subject: 'Confirm your email address for BayPulse',
-        preheader: 'One click to finish creating your BayPulse account.',
+        preheader: 'Confirm your registration password to finish creating your BayPulse account.',
         heading: `Welcome to BayPulse, ${data.displayName}`,
         paragraphs: [
-            'Confirm this email address to finish creating your account. ' +
+            'Open the link and enter the password you chose when you signed up. ' +
                 'The link works once and expires in 24 hours.',
         ],
         details: [],

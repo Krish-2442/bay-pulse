@@ -14,8 +14,12 @@ import { useSession } from '../auth/sessionStore';
 import { zoneLabel } from '../yard-board/facilityTime';
 import { DoorsPanel } from './DoorsPanel';
 import { FacilityForm } from './FacilityForm';
-import { NEW_FACILITY_VALUES, valuesFromFacility } from './facilityFormState';
-import type { FacilityBody } from './facilityFormState';
+import {
+    changedFacilityFields,
+    NEW_FACILITY_VALUES,
+    valuesFromFacility,
+} from './facilityFormState';
+import type { FacilityBody, FacilityPatch } from './facilityFormState';
 import { facilityKeys, useFacilities } from './facilityQueries';
 import type { Facility } from './facilityQueries';
 
@@ -31,16 +35,38 @@ interface CreateFacilityModalProps {
 
 function FacilityDetailsCard({ facility, canEdit }: FacilityDetailsCardProps) {
     const queryClient = useQueryClient();
+    // A background refetch must not change which fields this admin actually edited.
+    const [editor, setEditor] = useState({ baseline: facility, revision: 0 });
+    const [unchanged, setUnchanged] = useState(false);
 
     const mutation = useMutation({
-        mutationFn: (body: FacilityBody) =>
+        mutationFn: (body: FacilityPatch) =>
             api.patch('/api/v1/facilities/{fid}', { pathParams: { fid: facility.id }, body }),
-        onSuccess: () => {
+        onSuccess: (saved) => {
+            setEditor((current) => ({ baseline: saved, revision: current.revision + 1 }));
             void queryClient.invalidateQueries({ queryKey: facilityKeys.all });
             // Opening hours and slot length move the board's hour axis
             void queryClient.invalidateQueries({ queryKey: ['yard-board'] });
         },
     });
+
+    function save(body: FacilityBody): void {
+        const changes = changedFacilityFields(editor.baseline, body);
+        if (Object.keys(changes).length === 0) {
+            mutation.reset();
+            setUnchanged(true);
+            return;
+        }
+
+        mutation.mutate(changes);
+    }
+
+    function clearFeedback(): void {
+        setUnchanged(false);
+        if (mutation.isSuccess) {
+            mutation.reset();
+        }
+    }
 
     return (
         <section className="rounded-lg border border-line bg-surface shadow-sm">
@@ -60,13 +86,16 @@ function FacilityDetailsCard({ facility, canEdit }: FacilityDetailsCardProps) {
                     </p>
                 </div>
                 {mutation.isSuccess && <FormAlert tone="success" title="Settings saved." />}
+                {unchanged && <FormAlert tone="info" title="No changes to save." />}
                 <FacilityForm
-                    initialValues={valuesFromFacility(facility)}
+                    key={editor.revision}
+                    initialValues={valuesFromFacility(editor.baseline)}
                     readOnly={!canEdit}
                     isSaving={mutation.isPending}
                     error={mutation.error}
                     submitLabel="Save settings"
-                    onSubmit={(body) => mutation.mutate(body)}
+                    onSubmit={save}
+                    onEdit={clearFeedback}
                 />
             </div>
         </section>

@@ -52,9 +52,21 @@ describe('single-use tokens', () => {
     it('accepts exactly 43 base64url characters', () => {
         const token = 'A'.repeat(42) + '_';
 
-        expect(accepts(verifyEmailBodySchema, { token })).toBe(true);
-        expect(accepts(verifyEmailBodySchema, { token: token + 'A' })).toBe(false);
-        expect(accepts(verifyEmailBodySchema, { token: 'A'.repeat(42) + '+' })).toBe(false);
+        const { password } = validRegistration;
+        expect(accepts(verifyEmailBodySchema, { token, password })).toBe(true);
+        expect(accepts(verifyEmailBodySchema, { token: token + 'A', password })).toBe(false);
+        expect(accepts(verifyEmailBodySchema, { token: 'A'.repeat(42) + '+', password })).toBe(
+            false,
+        );
+    });
+
+    it('requires a password but lets a short typo reach the password check', () => {
+        const token = 'A'.repeat(43);
+
+        expect(accepts(verifyEmailBodySchema, { token })).toBe(false);
+        expect(accepts(verifyEmailBodySchema, { token, password: '' })).toBe(false);
+        expect(accepts(verifyEmailBodySchema, { token, password: 'x' })).toBe(true);
+        expect(accepts(verifyEmailBodySchema, { token, password: 'x'.repeat(129) })).toBe(false);
     });
 });
 

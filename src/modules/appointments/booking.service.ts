@@ -471,8 +471,7 @@ export const rescheduleAppointment = async (
             throw slotUnavailable();
         }
 
-        // Old and new door in ONE call: lock() sorts by id, so two reschedules crossing the same
-        // two doors in opposite directions take the locks in the same order and cannot deadlock.
+        // The facility lock serializes reschedules. Lock both doors in id order to match yard moves.
         await lock('dock_doors', [before.dockDoorId, doorId]);
 
         // appointments after dock_doors. Zero rows means a check-in or cancel committed meanwhile.
